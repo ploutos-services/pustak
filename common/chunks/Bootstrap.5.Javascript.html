@@ -51,13 +51,17 @@ document.querySelectorAll('[data-bs-toggle="collapse"]').forEach(trigger => {
   const targetId = trigger.getAttribute('data-bs-target');
   const target = document.querySelector(targetId);
   const textSpan = trigger.querySelector('.toggle-text');
+  const chev = trigger.querySelector('.toggle-chev');
+  if (!target) return;
 
   target.addEventListener('show.bs.collapse', () => {
-    textSpan.textContent = '(Hide)';
+    if (textSpan) textSpan.textContent = '(Hide)';
+    if (chev) chev.classList.add('is-open');
   });
 
   target.addEventListener('hide.bs.collapse', () => {
-    textSpan.textContent = '(Show)';
+    if (textSpan) textSpan.textContent = '(Show)';
+    if (chev) chev.classList.remove('is-open');
   });
 });
 
@@ -69,47 +73,83 @@ document.addEventListener('DOMContentLoaded', () => {
     bootstrap.Collapse.getOrCreateInstance(el, { toggle: false });
   });
 
-  const showAllBtn = document.getElementById('showAll');
-  const hideAllBtn = document.getElementById('hideAll');
+  // A REFRESH RETURNS THE READER TO THE SAME PLACE (claude/shared/design/modx-scroll-restore-skunkworks.md).
+  // The browser restores the window's scroll on a reload or a Back, but these pages scroll an inner box, which
+  // no browser restores. So the page keeps the box's place itself, per tab and per page, together with the
+  // sections open at the time, because the place depends on them. It restores only on a reload or a Back,
+  // as a browser does; a page reached by a link opens at the top. Where the window scrolls there is no box
+  // and nothing here runs.
+  (() => {
+    let box = document.getElementById('mainCol');
+    while (box && !/(auto|scroll)/.test(getComputedStyle(box).overflowY)) box = box.parentElement;
+    if (!box) return;
+    const key = 'modx.place:' + location.pathname;
+    const nav = (performance.getEntriesByType('navigation')[0] || {}).type;
+    if (nav === 'reload' || nav === 'back_forward') {
+      let saved = null;
+      try { saved = JSON.parse(sessionStorage.getItem(key)); } catch (e) {}
+      if (saved) {
+        (saved.open || []).forEach(id => {
+          const row = document.getElementById(id);
+          if (!row || !row.classList.contains('collapse')) return;
+          row.classList.add('show');
+          document.querySelectorAll('[data-bs-target="#' + id + '"]').forEach(t => {
+            t.classList.remove('collapsed');
+            t.setAttribute('aria-expanded', 'true');
+            const label = t.querySelector('.toggle-text');
+            if (label) label.textContent = '(Hide)';
+            const chev = t.querySelector('.toggle-chev');
+            if (chev) chev.classList.add('is-open');
+          });
+        });
+        box.scrollTop = saved.top || 0;
+      }
+    }
+    const save = () => {
+      const open = Array.from(collapseElements).filter(c => c.classList.contains('show') && c.id).map(c => c.id);
+      try { sessionStorage.setItem(key, JSON.stringify({ top: Math.round(box.scrollTop), open })); } catch (e) {}
+    };
+    let pending = null;
+    box.addEventListener('scroll', () => { if (!pending) pending = setTimeout(() => { pending = null; save(); }, 250); }, { passive: true });
+    window.addEventListener('pagehide', save);
+  })();
 
-
-  // ✅ Check if Bootstrap collapsibles exist
-  if (collapseElements.length > 0) {
-    console.log('count is '+collapseElements.length)
-    showAllBtn.style.display = 'inline-block';
-    hideAllBtn.style.display = 'inline-block';
-  }
-
-
-  if (showAllBtn) showAllBtn.addEventListener('click', () => {
-    collapseElements.forEach(el => {
-      bootstrap.Collapse.getInstance(el).show();
+  // ONE TOGGLE FOR EVERY SECTION (claude/shared/design/modx-sections-toggle-skunkworks.md): the left nav's
+  // button and the `e` key do the same thing. If any section is closed they open them all, otherwise they
+  // close them. The button shows only where the page has sections, and its label follows the sections: it
+  // is redrawn on every section's shown/hidden event, so a section opened by its own heading keeps it true.
+  // The key is ignored while typing (an input, a textarea, anything contenteditable) and with a modifier
+  // held, so browser shortcuts and find-on-page keep working.
+  const toggleBtn = document.getElementById('sectionsToggle');
+  const anyClosed = () => Array.from(collapseElements).some(c => !c.classList.contains('show'));
+  const toggleAll = () => {
+    const open = anyClosed();
+    collapseElements.forEach(c => {
+      const inst = bootstrap.Collapse.getInstance(c);
+      if (open) { inst.show(); } else { inst.hide(); }
     });
-  });
-
-  if (hideAllBtn) hideAllBtn.addEventListener('click', () => {
-    collapseElements.forEach(el => {
-      bootstrap.Collapse.getInstance(el).hide();
-    });
-  });
-
-  // ONE KEY FOR THE WHOLE PAGE. `e` toggles every section at once: if anything is still closed it
-  // opens them all, otherwise it shuts them. Bound only when the page HAS collapsible sections, so
-  // a key never does something invisible on a page where it would mean nothing.
-  //
-  // It is ignored while you are typing (an input, a textarea, or anything contenteditable — the
-  // search box is the one that matters) and when a modifier is held, so browser shortcuts and
-  // "find on page" keep working.
+  };
+  const drawToggle = () => {
+    if (!toggleBtn) return;
+    const open = anyClosed();
+    toggleBtn.querySelector('i').className = open ? 'bi bi-arrows-expand' : 'bi bi-arrows-collapse';
+    toggleBtn.querySelector('span').textContent = open ? 'Open all' : 'Close all';
+  };
   if (collapseElements.length > 0) {
+    if (toggleBtn) {
+      toggleBtn.style.display = 'block';
+      toggleBtn.addEventListener('click', toggleAll);
+      collapseElements.forEach(c => {
+        c.addEventListener('shown.bs.collapse', drawToggle);
+        c.addEventListener('hidden.bs.collapse', drawToggle);
+      });
+      drawToggle();
+    }
     document.addEventListener('keydown', ev => {
       if (ev.key !== 'e' || ev.ctrlKey || ev.metaKey || ev.altKey) return;
       const el = ev.target;
       if (el && (el.isContentEditable || /^(INPUT|TEXTAREA|SELECT)$/.test(el.tagName))) return;
-      const anyClosed = Array.from(collapseElements).some(c => !c.classList.contains('show'));
-      collapseElements.forEach(c => {
-        const inst = bootstrap.Collapse.getInstance(c);
-        if (anyClosed) { inst.show(); } else { inst.hide(); }
-      });
+      toggleAll();
     });
   }
 
@@ -124,7 +164,10 @@ document.addEventListener('DOMContentLoaded', () => {
     const collapseTarget = document.getElementById(fragment + '_row');
 
       if (collapseTarget) {
-        bootstrap.Collapse.getOrCreateInstance(collapseTarget).toggle();
+        // A citation number (a jump link inside <sup>) only ever opens its section: a second
+        // citation clicked while References is open must not close it.
+        const inst = bootstrap.Collapse.getOrCreateInstance(collapseTarget, { toggle: false });
+        if (link.closest('sup')) { inst.show(); } else { inst.toggle(); }
       }
 
       // THE PAGE IS NOT WHAT SCROLLS, AND `window.scrollTo` THEREFORE DID NOTHING AT ALL
@@ -144,6 +187,18 @@ document.addEventListener('DOMContentLoaded', () => {
       // where the target is rather than where the click is.
       if (scrollTarget) {
         scrollTarget.scrollIntoView({ behavior: 'smooth', block: 'start' });
+        // THE ADDRESS BAR CARRIES THE SECTION, so a section's link can be shared. preventDefault() above also stopped the
+        // browser writing the fragment into the URL, so a section could not be shared. pushState
+        // writes it without a second, instant jump, and Back returns to the previous section.
+        // The URL is written whole: MODx pages carry <base href="/">, so a bare '#x' resolves
+        // against the SITE ROOT and the page's own path was lost (measured on the bench).
+        // And it is written ABSOLUTE, from the page's own origin: a site served under a second
+        // name carries <base href> of its first name, the path resolved against that, and
+        // pushState threw a cross-origin error (measured 2026-11-11 in Chromium on a help page
+        // served under its second name).
+        if (location.hash !== '#' + fragment) {
+          history.pushState(null, '', location.origin + location.pathname + location.search + '#' + fragment);
+        }
       }
     });
   });
@@ -194,7 +249,7 @@ document.addEventListener('DOMContentLoaded', function () {
 </script>
 
 <script>
-// The Feeds page's search: an answer from whois takes tens of seconds, so on submit the form
+// A folder's search (folderSearch): an answer takes tens of seconds, so on submit the form
 // says it is asking and its button cannot be pressed twice.
 document.addEventListener('submit', function (e) {
   var f = e.target;
@@ -427,8 +482,20 @@ var TableDecorator = (function () {
     table.parentNode.insertBefore(wrap, table);
 
     var hidden = true;
+    // The estate table's filter (estate-filter) runs a pass on load and on every keystroke, and each
+    // pass shows every row it keeps — which undid the hiding, so the table opened with all rows
+    // (2026-11-07). So the quiet rows are judged again after each pass, and showing them never
+    // shows a row the filter left out.
+    function filteredOut(tr) {
+      var st = table.__estateFilter;
+      return !!(st && st.pass && st.pass.indexOf(tr) === -1);
+    }
+    function apply() {
+      for (var k = 0; k < quiet.length; k++) setRowVisible(quiet[k], !hidden && !filteredOut(quiet[k]));
+    }
+    table.addEventListener('estate:filtered', function () { if (hidden) apply(); });
     function render() {
-      for (var k = 0; k < quiet.length; k++) setRowVisible(quiet[k], !hidden);
+      apply();
       btn.textContent = hidden
         ? 'Show all ' + rows.length + ' rows'
         : 'Show exceptions only';

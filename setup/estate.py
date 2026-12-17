@@ -49,6 +49,7 @@ _DEFAULT = {
     'domains': {'contexts': []},   # host names are infra's, never the estate's
     'system_settings': {},   # estate-specific MODx system settings, applied by setup/02
     'context_renames': [],   # [[old, new], ...] — keys this estate is moving; see below
+    'context_removals': [],  # [key, ...] — contexts this estate has removed; setup/23-remove-context.php removes each
     'identifiers': [],       # regexes naming this estate (its addresses, hosts, people): the software
                              # must never carry one — tests/estate-clean.sh and regenerate-docroot.sh scan for them
 }
@@ -264,6 +265,7 @@ GROUPS = {name: (_group_contexts(name, v[0]), list(v[1])) for name, v in _E['gro
 # which needs the OLD key and cannot learn it from `contexts` because `contexts` already carries
 # the new one. An estate with nothing to move declares nothing and the migration is a no-op.
 CONTEXT_RENAMES = [tuple(pair) for pair in (_E.get('context_renames') or [])]
+CONTEXT_REMOVALS = list(_E.get('context_removals') or [])
 
 
 # The domain half of the declaration, consumed by domains.py. It lives in the same file because it

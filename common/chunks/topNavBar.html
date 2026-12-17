@@ -107,7 +107,10 @@
 				</div>
 			</li>`
 
-			&tpl=`@INLINE <a class="dropdown-item" href="[[+link]]"
+			&tpl=`@INLINE <li class="[[+classnames]] nav-item"><a class="nav-link" href="[[+link]]"
+				[[+attributes]]>[[+menutitle]]</a></li>`
+
+			&tplInnerRow=`@INLINE <a class="dropdown-item" href="[[+link]]"
 				[[+attributes]]>[[+menutitle]]</a>[[+wrapper]]`
 
 			&tplOuter=`@INLINE [[+wrapper]]`

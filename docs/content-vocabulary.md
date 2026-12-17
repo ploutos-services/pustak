@@ -14,10 +14,10 @@ extra's name; `kind` is `chunk`, `snippet`, `field`, `setting`, `link` or `place
 
 | word | kind | whose | parameters | renders |
 |---|---|---|---|---|
-| cardStart | chunk | ours | `&title` (heading), `&colour` (Bootstrap colour of the heading, default `primary`), `&text` (heading text colour class, default `text-white`), `&extra`, `&bodyExtra` (more classes), `&id`, `&headId` | opens a card: a coloured heading and its body. Close it with `cardEnd` |
+| cardStart | chunk | ours | `&title` (heading), `&colour` (Bootstrap colour of the heading, default `primary`), `&text` (heading text colour class, default `text-white`), `&extra`, `&bodyExtra` (more classes), `&id`, `&headId` | opens a card: a coloured heading and its body. Close it with `cardEnd`. |
 | cardEnd | chunk | ours | none | closes the card `cardStart` opened |
 | sectionHead | chunk | ours | `&title`, `&id`, `&colour` (default `info`), `&size` (`fs-1`…`fs-6`, default `fs-5`), `&text`, `&extra`, `&anchor`, `&nav` (its name in the page's jump list, default the title) | a centred section heading, always open, the jump list can reach. Prefer `sectionStart` |
-| sectionStart | chunk | ours | `&title`, `&id` (required), `&colour` (default `info`), `&text`, `&nav` | the section to use: a heading at the left that shows and hides the section below it. Close it with `sectionEnd` |
+| sectionStart | chunk | ours | `&title`, `&id` (required), `&colour` (default `info`), `&text`, `&nav` | the section to use: a heading at the left that shows and hides the section below it, closed until opened. Close it with `sectionEnd`. A page's references go last, after the page's row, in their own section: `&id=`references` &title=`References``, the list a numbered `<ol>` in a `col-12`. The text cites an entry by its number as a superscript, `<sup><a class="jump-link" href="#references" title="Author (year)">3</a></sup>`, numbered in order of first appearance. A source with a public page links to it (`target="external"`); a citation number opens the section and never closes it |
 | sectionEnd | chunk | ours | none | closes the section `sectionStart` opened |
 | folderContent | chunk | ours | none | a folder page: the side bar, the title and a table of the pages inside this one |
 | Bootstrap.5.Head | chunk | ours | none | the page's `<head>`: styles, title, the bird icon |
@@ -46,6 +46,7 @@ extra's name; `kind` is `chunk`, `snippet`, `field`, `setting`, `link` or `place
 | assets_url | setting | modx | none | where this site's files are served from |
 | site_start | setting | modx | none | the number of this site's home page |
 | site_name | setting | modx | none | this site's name |
+| site_url | setting | modx | none | this site's address, ending in / |
 | ~ | link | modx | the page number, `[[~123]]` | the address of page 123 |
 | link | placeholder | modx | none | inside a menu template: the item's address |
 | link_attributes | placeholder | modx | none | inside a menu template: the item's link attributes |
@@ -55,6 +56,7 @@ extra's name; `kind` is `chunk`, `snippet`, `field`, `setting`, `link` or `place
 | SimpleSearch | snippet | SimpleSearch | see the extra's documentation | search results |
 | SimpleSearchForm | snippet | SimpleSearch | see the extra's documentation | the search box |
 | pdoMenu | snippet | pdoTools | see the extra's documentation | a menu of pages |
+| pdoSitemap | snippet | pdoTools | see the extra's documentation | the sitemap search engines read |
 
 ## Not settled yet
 

@@ -512,6 +512,9 @@ if ($data === null && json_last_error() !== JSON_ERROR_NONE) {
 //                                        `"text": false` draws the icon alone, for a column whose words
 //                                        add nothing (every manifest is service.json)
 //                                        (the feeds page)
+//                               `atom`  = the value is an atom's NAME; on the Feeds page the whole
+//                                        cell (estate-link) opens that atom's page, ?atom=<name>
+//                                        (claude-shared design/atom-detail-skunkworks.md); elsewhere text
 //                               `backlog-record` = the value is a backlog record's NUMBER; the
 //                                        whole cell (estate-link) opens that record in Munshi's backlog
 //                                        viewer, at system setting `munshi.backlog_url` + "/<n>". The
@@ -523,6 +526,68 @@ if ($data === null && json_last_error() !== JSON_ERROR_NONE) {
 //   groups[{heading, rows[]}]   a full-width heading row per group; or a flat `rows[]`
 // Page properties that only describe layout (&rows, &badge, &badgeMap, &localTime, &group,
 // &caption) are ignored in this mode — the document wins, so the two cannot disagree.
+// SEVERAL TABLES UNDER ONE KEY (claude-shared design/heat-map-tables-skunkworks.md 2.4): a document with
+// `tables` and no `columns` draws its `legend` once, above the first table, then each table as its own
+// self-describing document, inheriting `generated` and the legend's colours but drawing no key of its own.
+$docs = null;
+$legendAbove = '';
+if ($columns === '' && is_array($data) && isset($data['tables']) && is_array($data['tables']) && !isset($data['columns'])) {
+    $docs = [];
+    $shared = (isset($data['legend']) && is_array($data['legend'])) ? $data['legend'] : [];
+    $anyHeat = false;
+    foreach ($data['tables'] as $t) {
+        if (!is_array($t)) {
+            continue;
+        }
+        foreach ((is_array($t['columns'] ?? null) ? $t['columns'] : []) as $c) {
+            if (is_array($c) && ($c['type'] ?? '') === 'heat') {
+                $anyHeat = true;
+            }
+        }
+        if (!isset($t['generated']) && isset($data['generated'])) {
+            $t['generated'] = $data['generated'];
+        }
+        $t['legend'] = $shared;
+        $t['_legend_above'] = true;
+        if (isset($data['marks']) && is_array($data['marks'])) {
+            $t['marks'] = $data['marks'];
+        }
+        $docs[] = $t;
+    }
+    if ($docs === []) {
+        return '<!-- tableRenderer: the document declares `tables` but none is an object -->';
+    }
+    $e = function ($v) { return htmlspecialchars(is_scalar($v) ? (string) $v : '', ENT_QUOTES, 'UTF-8'); };
+    $keyRows = '';
+    foreach ($shared as $l) {
+        if (!is_array($l) || !isset($l['status']) || !is_scalar($l['status'])) {
+            continue;
+        }
+        $cls = !empty($l['colour']) ? 'text-bg-' . preg_replace('/[^a-z-]/', '', strtolower((string) $l['colour'])) : '';
+        $mark = $anyHeat ? '<td class="' . $e(trim('estate-heat text-center ' . $cls)) . '">' . $e($l['status']) . '</td>'
+                         : '<td><span class="' . $e(trim($badgeClass . ' ' . $cls)) . '">' . $e($l['status']) . '</span></td>';
+        $keyRows .= '<tr>' . $mark . '<td>' . $e($l['label'] ?? '') . '</td></tr>';
+    }
+    // The marks' key (2.6): each value's label in its own colour, drawn once beside the legend.
+    $markRows = '';
+    foreach ((isset($data['marks']) && is_array($data['marks'])) ? $data['marks'] : [] as $mk) {
+        if (is_array($mk) && isset($mk['value']) && is_scalar($mk['value']) && !empty($mk['colour'])) {
+            $mc = preg_replace('/[^a-z]/', '', strtolower(preg_replace('/-emphasis$/', '', (string) $mk['colour'])));
+            $markRows .= '<tr><td class="' . $e('bg-' . $mc . '-subtle text-' . $mc . '-emphasis') . '">'
+                       . $e($mk['label'] ?? $mk['value']) . '</td></tr>';
+        }
+    }
+    if ($keyRows !== '' && $markRows === '') {
+        $legendAbove = $boxOpen('', true) . '<table class="estate-table estate-fit"><tbody>' . $keyRows . '</tbody></table>' . $boxClose;
+    } elseif ($markRows !== '') {
+        $legendAbove = $boxOpen('', true) . '<div class="d-flex flex-wrap gap-3 align-items-start">'
+            . ($keyRows !== '' ? '<table class="estate-table estate-fit"><tbody>' . $keyRows . '</tbody></table>' : '')
+            . '<table class="estate-table estate-fit"><tbody>' . $markRows . '</tbody></table>'
+            . '</div>' . $boxClose;
+    }
+}
+$multi = '';
+foreach ($docs ?? [$data] as $data) {
 if ($columns === '' && is_array($data) && isset($data['columns']) && is_array($data['columns'])
     && $data['columns'] !== [] && is_array(reset($data['columns']))) {
     $doc   = $data;
@@ -546,6 +611,24 @@ if ($columns === '' && is_array($data) && isset($data['columns']) && is_array($d
                  'text'  => !(array_key_exists('text', $c) && $c['text'] === false),
                  'format'=> ($c['format'] ?? '') === 'date' ? 'date' : '',
                  'icon'  => is_scalar($c['icon'] ?? null) ? preg_replace('/[^a-z0-9-]/', '', strtolower((string) $c['icon'])) : '',
+                 // `span` (any column): a value repeated in the next rows is drawn once, its cell spanning them
+                 // (design heat-map-tables-skunkworks.md 2.5); the table then carries no sort, filter or pager.
+                 'span'  => !empty($c['span']),
+                 // `by` (type heat): the cell takes the legend colour of that field of the row, and shows its own
+                 // value — a list of names coloured by its environment (2.5).
+                 'by'    => is_scalar($c['by'] ?? null) ? (string) $c['by'] : '',
+                 // `mark` (any column): the cell's text takes the colour the document's `marks` give that field of
+                 // the row — an atom's name coloured by its source (2.6). `tip` (any column): those fields of the
+                 // row, label and value, as the cell's tooltip (2.6).
+                 'mark'  => is_scalar($c['mark'] ?? null) ? (string) $c['mark'] : '',
+                 // each tip item is a field name, or {key, label} for a field no column shows
+                 'tip'   => array_values(array_filter(array_map(function ($t) {
+                     if (is_scalar($t)) {
+                         return ['key' => (string) $t, 'label' => ''];
+                     }
+                     return is_array($t) && is_scalar($t['key'] ?? null)
+                         ? ['key' => (string) $t['key'], 'label' => is_scalar($t['label'] ?? null) ? (string) $t['label'] : ''] : null;
+                 }, is_array($c['tip'] ?? null) ? $c['tip'] : []))),
                  'items' => []];
         foreach ((is_array($c['items'] ?? null) ? $c['items'] : []) as $it) {
             if (is_array($it) && isset($it['key']) && is_scalar($it['key']) && (string) $it['key'] !== '') {
@@ -569,6 +652,36 @@ if ($columns === '' && is_array($data) && isset($data['columns']) && is_array($d
             $colour[(string) $l['status']] = 'text-bg-' . preg_replace('/[^a-z-]/', '', strtolower((string) $l['colour']));
         }
     }
+    $markColour = [];
+    foreach ((isset($doc['marks']) && is_array($doc['marks'])) ? $doc['marks'] : [] as $mk) {
+        if (is_array($mk) && isset($mk['value']) && is_scalar($mk['value']) && !empty($mk['colour'])) {
+            // a pale background in the colour, its text the colour's dark shade, so a category is told by its background
+            $mc = preg_replace('/[^a-z]/', '', strtolower(preg_replace('/-emphasis$/', '', (string) $mk['colour'])));
+            $markColour[(string) $mk['value']] = 'bg-' . $mc . '-subtle text-' . $mc . '-emphasis';
+        }
+    }
+    $labelOf = [];
+    foreach ($doc['columns'] as $lc) {
+        if (is_array($lc) && isset($lc['key'])) {
+            $labelOf[(string) $lc['key']] = (string) ($lc['label'] ?? $lc['key']);
+        }
+    }
+    // Adds a class and a tooltip to the first <td at or after $at in $out (2.6), whatever branch drew the cell.
+    $dress = function (string &$out, int $at, string $cls, string $tip) use ($h) {
+        $p = strpos($out, '<td', $at);
+        if ($p === false || ($cls === '' && $tip === '')) {
+            return;
+        }
+        $end = strpos($out, '>', $p);
+        $tag = substr($out, $p, $end - $p);
+        if ($cls !== '') {
+            $tag = strpos($tag, 'class="') !== false ? preg_replace('/class="/', 'class="' . $h($cls) . ' ', $tag, 1) : $tag . ' class="' . $h($cls) . '"';
+        }
+        if ($tip !== '') {
+            $tag .= ' data-bs-toggle="tooltip" data-bs-custom-class="tbl-tip" title="' . $h($tip) . '"';
+        }
+        $out = substr($out, 0, $p) . $tag . substr($out, $end);
+    };
     $timeCell = function ($v) use ($h) {
         return '<time datetime="' . $h($v) . '" class="tbl-localtime">' . $h($v) . '</time>';
     };
@@ -622,7 +735,20 @@ if ($columns === '' && is_array($data) && isset($data['columns']) && is_array($d
     }
     $num = $numCols(array_keys($cols), $allRows);
     $nc  = function ($key) use ($num) { return isset($num[$key]) ? ' class="estate-num"' : ''; };
-    $out = $boxOpen($band, false) . '<table class="' . $h($tableClass($band)) . '">';
+    $hasHeat = false;
+    foreach ($cols as $c) {
+        if ($c['type'] === 'heat') {
+            $hasHeat = true;
+        }
+    }
+    // A heat column gets rules between columns (2.3), so a sparse grid still reads by column.
+    $spanCols = array_keys(array_filter($cols, function ($c) { return $c['span']; }));
+    $klass = trim($tableClass($band) . ($hasHeat ? ' estate-grid' : ''));
+    if ($spanCols) {
+        // A spanning cell belongs to the first of its rows, so sorting, filtering or paging would tear it (2.5).
+        $klass = implode(' ', array_diff(explode(' ', $klass), ['estate-sort', 'estate-filter', 'estate-page', 'estate-filter-columns']));
+    }
+    $out = $boxOpen($band, false) . '<table class="' . $h($klass) . '">';
     $out .= '<thead><tr>';
     $marks = ['gitea' => 'gitea-link', 'feed' => 'feed-link', 'link' => 'web-link'];
     foreach ($cols as $key => $c) {
@@ -646,13 +772,54 @@ if ($columns === '' && is_array($data) && isset($data['columns']) && is_array($d
             $out .= '<tr class="estate-row-section"><td colspan="' . $span . '"'
                   . ($groupClass !== '' ? ' class="' . $h($groupClass) . '"' : '') . '>' . $h($heading) . '</td></tr>';
         }
-        foreach ($srows as $row) {
-            if (!is_array($row)) {
-                continue;
+        // Rowspans: for each `span` column, the first row of a run of equal values carries the run's length and
+        // the others draw no cell for it.
+        $srows = array_values(array_filter($srows, 'is_array'));
+        $rowspan = [];
+        foreach ($spanCols as $sk) {
+            for ($i = 0, $n = count($srows); $i < $n; $i = $j) {
+                $sv = (string) (is_scalar($srows[$i][$sk] ?? null) ? $srows[$i][$sk] : '');
+                for ($j = $i + 1; $j < $n && (string) (is_scalar($srows[$j][$sk] ?? null) ? $srows[$j][$sk] : '') === $sv; $j++) {
+                    $rowspan[$j][$sk] = 0;
+                }
+                $rowspan[$i][$sk] = $j - $i;
             }
+        }
+        foreach ($srows as $ri => $row) {
             $out .= '<tr>';
+            $pending = null;
             foreach ($cols as $key => $c) {
+                if ($pending) {
+                    $dress($out, ...$pending);
+                    $pending = null;
+                }
                 $v = $row[$key] ?? '';
+                if ($c['mark'] !== '' || $c['tip']) {
+                    $mcls = $markColour[(string) (is_scalar($row[$c['mark']] ?? null) ? $row[$c['mark']] : '')] ?? '';
+                    $lines = [];
+                    foreach ($c['tip'] as $ti) {
+                        $tk = $ti['key'];
+                        if (is_scalar($row[$tk] ?? null) && (string) $row[$tk] !== '') {
+                            $lines[] = ($ti['label'] !== '' ? $ti['label'] : ($labelOf[$tk] ?? $tk)) . ': ' . $row[$tk];
+                        }
+                    }
+                    $pending = [strlen($out), $mcls, implode("\n", $lines)];
+                }
+                if ($c['span']) {
+                    $rs = $rowspan[$ri][$key] ?? 1;
+                    if ($rs === 0) {
+                        continue;
+                    }
+                    if ($rs > 1) {
+                        $out .= '<td rowspan="' . $rs . '">' . (is_scalar($v) ? $h($v) : '') . '</td>';
+                        continue;
+                    }
+                }
+                if ($c['type'] === 'heat' && $c['by'] !== '') {
+                    $hc = $colour[(string) (is_scalar($row[$c['by']] ?? null) ? $row[$c['by']] : '')] ?? '';
+                    $out .= '<td' . ($hc !== '' ? ' class="estate-heat ' . $h($hc) . '"' : '') . '>' . (is_scalar($v) ? $h($v) : '') . '</td>';
+                    continue;
+                }
                 if ($c['type'] === 'actions') {
                     // AN ACTIONS COLUMN: each item drawn as its mark when its field has a value,
                     // left to right; an empty item draws nothing.
@@ -713,6 +880,11 @@ if ($columns === '' && is_array($data) && isset($data['columns']) && is_array($d
                     $out .= '<td class="estate-nowrap" data-sort="' . $h($v) . '">' . $tc . '</td>';
                 } elseif ($c['type'] === 'status') {
                     $out .= '<td>' . $badge($v) . '</td>';
+                } elseif ($c['type'] === 'heat') {
+                    // The cell IS the mark (design heat-map-tables-skunkworks.md 2.1): the legend's colour on the
+                    // <td>, the value as text in it. A value the legend does not name stays plain.
+                    $hc = $colour[(string) $v] ?? '';
+                    $out .= $hc !== '' ? '<td class="estate-heat text-center ' . $h($hc) . '">' . $h($v) . '</td>' : '<td class="text-center">' . $h($v) . '</td>';
                 } elseif ($c['type'] === 'feed' && $feedBase !== '') {
                     // A NAME, never an address: feedView looks it up in the index and refuses one it
                     // does not carry, so a feed cannot send the reader anywhere the index does not name.
@@ -738,6 +910,13 @@ if ($columns === '' && is_array($data) && isset($data['columns']) && is_array($d
                     $n    = trim((string) $v);
                     $out .= '<td class="estate-link' . ($nc($key) !== '' ? ' estate-num' : '') . '" data-sort="' . $h($n)
                           . '" data-content-url="' . $h($backlogUrl . '/' . $n) . '" tabindex="0">' . $h($n) . '</td>';
+                } elseif ($c['type'] === 'atom' && $feedBase !== '') {
+                    // An atom's NAME (claude-shared design/atom-detail-skunkworks.md 2): on the Feeds page the
+                    // whole <td> opens that atom's page, feedView's ?atom=<name>, as a backlog-record cell opens
+                    // its record. The name is text; the feed names the type, never an address.
+                    $sep  = strpos($feedBase, '?') === false ? '?' : '&';
+                    $out .= '<td class="estate-link" data-content-url="' . $h($feedBase . $sep . 'atom=' . rawurlencode((string) $v))
+                          . '" tabindex="0">' . $h($v) . '</td>';
                 } elseif ($c['type'] === 'link' && $c['href'] !== '' && is_scalar($row[$c['href']] ?? null)
                           && preg_match('#^https?://#i', (string) $row[$c['href']])) {
                     // http(s) only: a feed must not be able to put a javascript: address on the page.
@@ -759,15 +938,31 @@ if ($columns === '' && is_array($data) && isset($data['columns']) && is_array($d
                     $out .= '<td' . $nc($key) . '>' . nl2br($h($v), false) . '</td>';
                 }
             }
+            if ($pending) {
+                $dress($out, ...$pending);
+            }
             $out .= '</tr>';
         }
     }
-    $out .= '</tbody></table>' . $boxClose;
-    if ($legend !== []) {
+    $out .= '</tbody>';
+    // A TOTALS ROW the feed declares (2.2): drawn as given, in the estate's totals style. Nothing is counted here.
+    if (isset($doc['totals']) && is_array($doc['totals']) && $doc['totals'] !== []) {
+        $out .= '<tfoot><tr class="estate-total">';
+        foreach ($cols as $key => $c) {
+            $tv = $doc['totals'][$key] ?? '';
+            $out .= '<td' . $nc($key) . '>' . (is_scalar($tv) ? $h($tv) : '') . '</td>';
+        }
+        $out .= '</tr></tfoot>';
+    }
+    $out .= '</table>' . $boxClose;
+    if ($legend !== [] && empty($doc['_legend_above'])) {
         $out .= $boxOpen('', true) . '<table class="estate-table estate-fit"><tbody>';
         foreach ($legend as $l) {
             if (is_array($l) && isset($l['status'])) {
-                $out .= '<tr><td>' . $badge($l['status']) . '</td><td>' . $h($l['label'] ?? '') . '</td></tr>';
+                $lc = $colour[is_scalar($l['status']) ? (string) $l['status'] : ''] ?? '';
+                $mark = ($hasHeat && $lc !== '') ? '<td class="estate-heat text-center ' . $h($lc) . '">' . $h($l['status']) . '</td>'
+                                                  : '<td>' . $badge($l['status']) . '</td>';
+                $out .= '<tr>' . $mark . '<td>' . $h($l['label'] ?? '') . '</td></tr>';
             }
         }
         $out .= '</tbody></table>' . $boxClose;
@@ -777,7 +972,15 @@ if ($columns === '' && is_array($data) && isset($data['columns']) && is_array($d
             $out .= '<p class="text-body-secondary mb-1">' . $h($n) . '</p>';   // no `small`: the owner cannot read smaller type
         }
     }
+    if ($docs !== null) {
+        $multi .= $out;
+        continue;
+    }
     return $out;
+}
+}
+if ($docs !== null) {
+    return $legendAbove . $multi;
 }
 
 // Caption placeholders read the ENVELOPE, so they must be resolved before the walk below

@@ -79,6 +79,7 @@ cleanup() {
   fi
   q "DELETE FROM modx_site_content WHERE context_key='$CTX' AND alias='$ALIAS';" >/dev/null 2>&1
   q "UPDATE modx_site_plugins SET disabled=0 WHERE name='ssoRenew';" >/dev/null 2>&1
+  log_file_restore >/dev/null 2>&1
   for s in "${sessions[@]}"; do q "DELETE FROM modx_session WHERE id='$s';" >/dev/null 2>&1; done
   for s in "${sids[@]}"; do
     q "DELETE m FROM modx_register_messages m JOIN modx_register_topics t ON t.id=m.topic
@@ -89,6 +90,7 @@ cleanup() {
   rm -rf "$tmp"
 }
 trap cleanup EXIT
+log_file_for_run   # one assertion reads what a request logged, from MODX's file (lib.sh)
 
 # --- the stub door: two keys, one published --------------------------------------------------------
 KID=bcl-suite-$(od -An -N4 -tx1 /dev/urandom | tr -d ' \n')
@@ -146,7 +148,11 @@ post() { "${C[@]}" -o "$tmp/body" -D "$tmp/head" -w '%{http_code}' -X POST \
 
 # --- sessions, as rows ------------------------------------------------------------------------------
 newid() { od -An -N16 -tx1 /dev/urandom | tr -d ' \n'; }
-newsid() { local x; x=$(newid); echo "${x:0:8}-${x:8:4}-${x:12:4}-${x:16:4}-${x:20:12}"; }
+# THE DOOR'S SID SHAPE CHANGED WITH KEYCLOAK 26.8.2 (2026-12-04): a UUID before, 24 characters of
+# base64url now, and about a third of them hold `_` (20 sampled on the dev realm 2026-12-06: 6 did). The
+# callback and this endpoint allowed [A-Za-z0-9-] only, so those sign-ins failed SSO-20. Every sid
+# minted here is the new shape WITH both `_` and `-`, so the whole suite runs on the case that broke.
+newsid() { local x; x=$(od -An -N18 -tx1 /dev/urandom | tr -d ' \n' | xxd -r -p | base64 | tr '+/' '-_'); echo "${x:0:5}_${x:6:5}-${x:12:12}"; }
 sdata() {   # sdata <sid> — what GoogleSSOCallback leaves in a door session, minus the tokens
   printf 'modx.user.contextTokens|a:1:{s:%d:"%s";i:%d;}sso.verified_email|s:%d:"%s";sso.sid|s:%d:"%s";' \
     "${#CTX}" "$CTX" "$uid" "${#reader}" "$reader" "${#1}" "$1"
@@ -211,7 +217,7 @@ refused "rule 5: no events"                  "$(post "$(mint a '' '{"events":nul
 refused "rule 5: events is a list"           "$(post "$(mint a '' '{"events":["http://schemas.openid.net/event/backchannel-logout"]}')")"
 refused "rule 5: events lacks the logout event" "$(post "$(mint a '' '{"events":{"http://example.invalid/other":{}}}')")"
 refused "rule 6: no sid (sub only)"          "$(post "$(mint a '' '{"sid":null}')")"
-refused "rule 6: a sid outside [A-Za-z0-9-]" "$(post "$(mint a '' '{"sid":"a b;c"}')")"
+refused "rule 6: a sid outside [A-Za-z0-9_-]" "$(post "$(mint a '' '{"sid":"a b;c"}')")"
 refused "rule 6: a nonce"                    "$(post "$(mint a '' '{"nonce":"n"}')")"
 good=$(mint a)
 refused "GET" "$("${C[@]}" -o "$tmp/body" -w '%{http_code}' "$BCL")" 405

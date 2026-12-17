@@ -82,7 +82,13 @@ fi
 # injectors (setup/12-sso.py, setup/13-storage-gate.py) are upserts — `set_setting()` creates the
 # row when it is absent — so a seed that never mentions the key produces the same end state as one
 # carrying it blank, and cannot leak. Absent is also a stronger post-condition to verify than empty.
-SECRET_KEYS=(sso.google_client_id sso.google_client_secret storage.modx_token)
+SECRET_KEYS=(sso.google_client_id sso.google_client_secret storage.modx_token sso.admin_oidc_client_secret kuber.jwt_private_key)
+# The last two were MISSING from this list and the guard below did not exist (2026-12-12):
+# a bench restored from production carries the manager door's client secret and the retired kuber
+# signing key, and a regeneration put both in the seed. The committed seed before this change already
+# carried kuber.jwt_private_key (1731 characters). A list of names cannot see a key added after it, so
+# the guard below refuses ANY setting whose name says it is a credential, holds a value, and is not
+# excluded here — a new secret stops the dump instead of riding it.
 #
 # THE SAME PROBLEM ONE TABLE OVER, and it was latent rather than harmless. Everything above filters
 # `modx_system_settings`. Now the per-context identity provider writes its credential as a
@@ -134,6 +140,16 @@ for t in "${LOG_TABLES[@]}" modx_system_settings modx_context_setting; do
 done
 SECRET_IN="$(printf "'%s'," "${SECRET_KEYS[@]}")"; SECRET_IN="${SECRET_IN%,}"
 CTX_SECRET_IN="$(printf "'%s'," "${CONTEXT_SECRET_KEYS[@]}")"; CTX_SECRET_IN="${CTX_SECRET_IN%,}"
+
+# A CREDENTIAL BY ITS NAME, in either table, that this script does not exclude: refuse before dumping.
+CRED_RE='(secret|private_key|password|_token)$'
+UNLISTED="$("${MYSQL[@]}" -e "SELECT \`key\` FROM modx_system_settings WHERE \`key\` REGEXP '$CRED_RE' AND CHAR_LENGTH(value) >= 12 AND \`key\` NOT IN ($SECRET_IN)
+                            UNION SELECT DISTINCT \`key\` FROM modx_context_setting WHERE \`key\` REGEXP '$CRED_RE' AND CHAR_LENGTH(value) >= 12 AND \`key\` NOT IN ($CTX_SECRET_IN)")"
+if [ -n "$UNLISTED" ]; then
+  echo "ABORT: setting(s) named as credentials hold a value and are not excluded: $(echo $UNLISTED). Add each to" >&2
+  echo "       SECRET_KEYS or CONTEXT_SECRET_KEYS (it is then injected after load, never shipped) — nothing written." >&2
+  exit 1
+fi
 
 WORK="$(mktemp -d)"; trap 'rm -rf "$WORK"' EXIT
 "${MYSQLDUMP[@]}" --no-data "$DB_NAME"                                        > "$WORK/1-schema.sql"

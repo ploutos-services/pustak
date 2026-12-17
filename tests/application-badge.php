@@ -1,19 +1,19 @@
 <?php
 /**
- * application-badge — what MODx presents as its own identity, and what it does when it has none.
+ * application-badge — MODx presents no application badge, reads its rendered file faithfully, and
+ * admits a caller by certificate only.
  *
- * Four of the estate's five players read their badge from an environment
- * variable; MODx cannot, because the application PHP-FPM serves reads no environment at all. The
- * answer is a rendered file, `core/config/application.php`, and this suite is what makes that
- * answer checkable rather than a sentence on a ticket.
+ * The badge went in favour of the certificate (claude-shared design/badge-old-shape-retirement.md,
+ * step 4): no `whoami()`, no `badgeHeaders()`, no `X-Application-Badge` on any outward call.
+ * What stays is the rendered file, `core/config/application.php`, which carries this ground's
+ * configuration and is read by `Application::config()`.
  *
  * WHAT IT PROVES
- *   - the badge is read from the rendered file, verbatim, with no composition and no default;
- *   - ABSENT MEANS OMITTED — no file, no key, empty value and wrong type all produce NO header,
- *     never a placeholder, never the literal string 'null';
- *   - the plugin that actually calls out merges the badge alongside the Bearer token rather than
- *     replacing it — asserted against the file's real bytes, so a future edit that drops one of the
- *     two is caught here.
+ *   - a value is read from the rendered file verbatim, with no composition and no default;
+ *   - ABSENT MEANS NULL: no file, no key, empty value, wrong type and a non-array file all read null,
+ *     never a placeholder and never the literal string 'null';
+ *   - no badge is presented: the methods are gone and no plugin or snippet sends the header;
+ *   - the certificate acceptor admits exactly who it should.
  *
  * Rules, same as the rest of this directory: a known-answer control runs FIRST so a harness that
  * can only pass is as visible as one that can only fail; every refusal is proven by inducing it.
@@ -43,40 +43,49 @@ register_shutdown_function(function () use ($root, $file) {
 function withFile(?string $contents, string $file, string $root): ?string {
     if ($contents === null) { @unlink($file); } else { file_put_contents($file, $contents); }
     Application::resetForTests();
-    return Application::whoami($root);
+    return Application::config('environment', $root);
 }
 
-echo "control — the probe can tell a present badge from an absent one\n";
-$present = withFile("<?php return ['whoami' => 'control-badge'];", $file, $root);
+echo "control — the probe can tell a present value from an absent one\n";
+$present = withFile("<?php return ['environment' => 'control-value'];", $file, $root);
 $absent  = withFile(null, $file, $root);
-check($present === 'control-badge' && $absent === null,
+check($present === 'control-value' && $absent === null,
     'a known-good file reads back, and removing it reads null',
     'present=' . var_export($present, true) . ' absent=' . var_export($absent, true));
-if ($present !== 'control-badge' || $absent !== null) {
+if ($present !== 'control-value' || $absent !== null) {
     echo "\nREFUSING TO CONTINUE: the control failed, so nothing below would mean anything.\n";
     exit(2);
 }
 
 echo "\nthe value is read verbatim, never composed\n";
-$v = withFile("<?php return ['whoami' => 'modx-prod-abc123'];", $file, $root);
-check($v === 'modx-prod-abc123', 'the badge is exactly the rendered string', 'got: ' . var_export($v, true));
-$v = withFile("<?php return ['whoami' => '  padded-badge  '];", $file, $root);
-check($v === 'padded-badge', 'surrounding whitespace is trimmed (a rendered file often ends in one)', 'got: ' . var_export($v, true));
+$v = withFile("<?php return ['environment' => 'production-abc123'];", $file, $root);
+check($v === 'production-abc123', 'the value is exactly the rendered string', 'got: ' . var_export($v, true));
+$v = withFile("<?php return ['environment' => '  padded  '];", $file, $root);
+check($v === 'padded', 'surrounding whitespace is trimmed (a rendered file often ends in one)', 'got: ' . var_export($v, true));
 
-echo "\nabsent means OMITTED — four ways to have no badge, one outcome\n";
+echo "\nabsent means NULL — five ways to have no value, one outcome\n";
 check(withFile(null, $file, $root) === null, 'no file at all -> null');
-check(withFile("<?php return [];", $file, $root) === null, 'file present, no whoami key -> null');
-check(withFile("<?php return ['whoami' => ''];", $file, $root) === null, 'empty value -> null, not an empty header');
-check(withFile("<?php return ['whoami' => ['not', 'a', 'string']];", $file, $root) === null, 'wrong type -> null, not "Array"');
+check(withFile("<?php return [];", $file, $root) === null, 'file present, no such key -> null');
+check(withFile("<?php return ['environment' => ''];", $file, $root) === null, 'empty value -> null, not an empty string');
+check(withFile("<?php return ['environment' => ['not', 'a', 'string']];", $file, $root) === null, 'wrong type -> null, not "Array"');
 check(withFile("<?php return 'not an array';", $file, $root) === null, 'file returns a non-array -> null');
 
-echo "\nthe headers it hands to a caller\n";
-withFile("<?php return ['whoami' => 'header-badge'];", $file, $root);
-$h = Application::badgeHeaders($root);
-check($h === ['X-Application-Badge: header-badge'], 'one header, exactly the estate\'s name for it', 'got: ' . json_encode($h));
-withFile(null, $file, $root);
-$h = Application::badgeHeaders($root);
-check($h === [], 'no badge -> NO header, not an empty one', 'got: ' . json_encode($h));
+echo "\nno application badge is presented\n";
+check(!method_exists(Application::class, 'whoami') && !method_exists(Application::class, 'badgeHeaders'),
+      'Application has no whoami() and no badgeHeaders() — the outbound badge is retired');
+$senders = array_merge(glob(dirname(__DIR__) . '/common/plugins/*') ?: [], glob(dirname(__DIR__) . '/common/snippets/*') ?: [],
+                       glob(dirname(__DIR__) . '/common/lib/*.php') ?: []);
+$sending = [];
+foreach ($senders as $f) {
+    $code = implode("\n", array_filter(explode("\n", (string) file_get_contents($f)),
+                    fn($l) => !preg_match('#^\s*(//|\*|/\*)#', $l)));
+    if (stripos($code, 'X-Application-Badge') !== false || strpos($code, 'badgeHeaders') !== false) {
+        $sending[] = basename($f);
+    }
+}
+check(count($senders) > 5 && $sending === [],
+      'no plugin, snippet or library sends X-Application-Badge (' . count($senders) . ' files read)',
+      'still sending: ' . implode(', ', $sending));
 
 // The plugin that calls out with the badge belongs to an integration this enhancement does not
 // ship; its wiring is asserted by that integration's own suite.
@@ -99,8 +108,8 @@ foreach (['snippets/actuatorInfo.php' => file_get_contents(__DIR__ . '/../common
 }
 
 // ---------------------------------------------------------------------------------------------
-// THE INBOUND HALF. Everything above is the badge modx PRESENTS; this is
-// the badge modx ACCEPTS. It matters more, because modx serves the public internet: for trump and
+// THE INBOUND HALF. Everything above is what modx PRESENTS (nothing); this is
+// what modx ACCEPTS. It matters more, because modx serves the public internet: for trump and
 // kuberb a door that opens without its credential is a degraded state, and here it is a public
 // disclosure. So the interesting assertions are the refusals, and each one is induced.
 // ---------------------------------------------------------------------------------------------
@@ -124,10 +133,6 @@ check(strpos($doorCode, 'HTTP_X_APPLICATION_BADGE') === false,
 check(strpos($doorCode, 'acceptedClient(') !== false,
       '  it resolves the caller from the certificate, and only that');
 
-// The OUTBOUND badge stays: whoami() is what modx PRESENTS to other doors, and those doors have
-// not all moved yet. Deleting that too would be a different ticket's work.
-check(method_exists(Application::class, 'whoami'),
-      'the outbound badge (whoami) is untouched — other doors still expect it');
 
 // ── the CERTIFICATE acceptor ────────────────────────────────────────────────────────────
 // The owner ruled 2026-08-14: the badge is deleted in favour of the certificate. nginx sets

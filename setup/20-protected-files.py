@@ -42,6 +42,11 @@ PLUGIN_NAME = 'storeProtectedFile'
 PLUGIN_FILE = os.path.join(HERE, '..', 'common', 'plugins', PLUGIN_NAME)
 SOURCE_NAME = 'Protected'
 SOURCE_PATH = 'core/protected/'          # relative to MODX_BASE_PATH; core/ is webserver-denied
+# THE SOURCE'S FILES ARE STORAGE'S (design modx-many-machines, part 2): an upload goes to the Storage service and
+# no machine keeps it, so any machine lists and serves it. The class is registered by the storageSource plugin.
+# A file picked from it is written as `storage:<name>` (baseUrl), which storeProtectedFile turns into its sha1.
+# basePath stays core/protected/ for the files uploaded there before, which storeProtectedFile still absorbs.
+SOURCE_CLASS = 'Pustak\\Modx\\Sources\\StorageMediaSource'
 
 # MODX_ROOT is OPTIONAL here, deliberately — 04 invokes this script on grounds whose converge job
 # passes only the DB env (production's does). The DB rows never need it; only the directory does,
@@ -112,8 +117,8 @@ else:
 props = {
     'basePath':         {'name': 'basePath', 'type': 'textfield', 'value': SOURCE_PATH},
     'basePathRelative': {'name': 'basePathRelative', 'type': 'combo-boolean', 'value': True},
-    'baseUrl':          {'name': 'baseUrl', 'type': 'textfield', 'value': ''},
-    'baseUrlRelative':  {'name': 'baseUrlRelative', 'type': 'combo-boolean', 'value': True},
+    'baseUrl':          {'name': 'baseUrl', 'type': 'textfield', 'value': 'storage:'},
+    'baseUrlRelative':  {'name': 'baseUrlRelative', 'type': 'combo-boolean', 'value': False},
 }
 props_php = subprocess.run(
     ['php', '-r', 'echo serialize(json_decode($argv[1], true));', json.dumps(props)],
@@ -125,16 +130,16 @@ cur.execute("SELECT id FROM modx_media_sources WHERE name=%s", (SOURCE_NAME,))
 row = cur.fetchone()
 if row:
     sid = row[0]
-    cur.execute("UPDATE modx_media_sources SET properties=%s WHERE id=%s", (props_php, sid))
+    cur.execute("UPDATE modx_media_sources SET properties=%s, class_key=%s WHERE id=%s", (props_php, SOURCE_CLASS, sid))
     print(f'  media source {SOURCE_NAME} updated (id={sid}).')
 else:
     cur.execute(
         "INSERT INTO modx_media_sources (name, description, class_key, properties, is_stream) "
-        "VALUES (%s, %s, 'MODX\\\\Revolution\\\\Sources\\\\modFileMediaSource', %s, 1)",
+        "VALUES (%s, %s, %s, %s, 1)",
         (SOURCE_NAME,
          'Protected uploads: files here are absorbed into the Storage service on the first '
          'save of a Static Resource that points at them. Not web-served, ever.',
-         props_php))
+         SOURCE_CLASS, props_php))
     sid = cur.lastrowid
     print(f'  media source {SOURCE_NAME} created (id={sid}).')
 

@@ -76,7 +76,51 @@ foreach ($pins as $name => $sig) {
         if (!$package) { echo "transfer() FAILED (download/auth?)\n"; $refused++; continue; }
         echo "downloaded from the provider: " . $package->get('signature') . "\n";
     }
-    if ($package->install()) { echo "INSTALLED OK\n"; } else { echo "install() returned false\n"; $refused++; } // model method: no manager-permission check
+    if ($package->install()) { echo "INSTALLED OK\n"; } else { echo "install() returned false\n"; $refused++; continue; } // model method: no manager-permission check
+    $refused += apply_patches($root, $sig);
+}
+
+/**
+ * OUR PATCHES TO AN EXTRA, re-applied after every install of it, so an upgrade keeps them.
+ * setup/patches/<signature>-*.patch are unified diffs against the docroot.
+ * Applied here in PHP, not by patch(1), which the MODx containers need not carry. Each hunk is found
+ * by its whole text: already holding the new text -> "already applied" (so an upstream release that
+ * carries the same fix passes); the old text exactly once -> replaced; neither -> refused, file untouched.
+ * A patch is named for the signature it was made against, so a new pin needs its patches renamed
+ * after it is checked against the new release.
+ */
+function apply_patches(string $root, string $sig): int {
+    $bad = 0;
+    foreach (glob(__DIR__ . "/patches/$sig-*.patch") ?: [] as $p) {
+        $file = null; $hunks = []; $h = null;
+        foreach (preg_split('/\r?\n/', (string) file_get_contents($p)) as $l) {
+            if (str_starts_with($l, '+++ ')) { $file = preg_replace('#^\+\+\+ (b/)?(\S+).*#', '$2', $l); continue; }
+            if (str_starts_with($l, '--- ')) { continue; }
+            if (str_starts_with($l, '@@')) { if ($h) { $hunks[] = $h; } $h = [[], []]; continue; }
+            if (!$h) { continue; }
+            $c = $l[0] ?? ' '; $t = substr($l, 1);
+            if ($c === ' ' || $c === '-') { $h[0][] = $t; }
+            if ($c === ' ' || $c === '+') { $h[1][] = $t; }
+        }
+        if ($h) { $hunks[] = $h; }
+        $path = "$root/$file";
+        $src = $file ? @file_get_contents($path) : false;
+        if ($src === false || !$hunks) { echo "PATCH REFUSED " . basename($p) . ": cannot read " . ($file ?: 'its target') . "\n"; $bad++; continue; }
+        $out = $src; $ok = true; $did = 0;
+        foreach ($hunks as [$old, $new]) {
+            // A trailing blank context line is the diff's own end, not the file's.
+            while ($old && end($old) === '' && end($new) === '') { array_pop($old); array_pop($new); }
+            $o = implode("\n", $old); $n = implode("\n", $new);
+            if (substr_count($out, $n) >= 1 && substr_count($out, $o) === 0) { continue; }
+            if (substr_count($out, $o) !== 1) { $ok = false; break; }
+            $out = str_replace($o, $n, $out); $did++;
+        }
+        if (!$ok) { echo "PATCH REFUSED " . basename($p) . ": $file does not hold the text it patches\n"; $bad++; continue; }
+        if (!$did) { echo "patch " . basename($p) . ": already applied\n"; continue; }
+        if (file_put_contents($path, $out) === false) { echo "PATCH REFUSED " . basename($p) . ": cannot write $file\n"; $bad++; continue; }
+        echo "patched " . basename($p) . " ($did hunk(s))\n";
+    }
+    return $bad;
 }
 if ($refused) { echo "\n$refused add-on(s) not installed at their pin\n"; exit(1); }
 echo "\ndone\n";

@@ -188,12 +188,43 @@ fi
 # clear-cache.php ('Could not open input file', discarded to /dev/null).
 export MODX_ROOT=${MODX_ROOT:-/srv/local/modx}
 
-# --- no client certificate at the door ----------------------------------------------------------
-# The suites sign in by the test user's password (idp_sign_in) and present no certificate. They once
-# presented this box's estate certificate on every hop (for the mock's act-as); the
-# non-production door now answers an estate-CA certificate with nginx's 400 "The SSL certificate
-# error" before it serves its form (measured 2026-10-28: discovery 200 without, 400 with
-# skunkworks@dev), and MODx never asked for one.
+# --- the drill's machine certificate at the door -------------------------------------------------
+# modx-drill@example.test holds AppAdmin in realms dev and staging, so the door makes it present one of its machine
+# certificates at every sign-in, as it does a person (claude/shared/design/library-manager-appadmin-skunkworks.md
+# section 4). Without one the door answers access_denied chowkidar_certificate_required, and every suite that signs
+# in as the drill fails. idp_sign_in presents the certificate for that address only. No other identity presents
+# one, and the box's estate certificate is never presented: the non-production door answers an estate-CA
+# certificate with nginx's 400 (measured 2026-10-28).
+# The certificate comes from MODX_DRILL_CERT and MODX_DRILL_KEY (file paths, on a ground with no vault). Without
+# them it comes from the vault item infra named: its password holds the key and its field `certificate` holds the
+# certificate, both in base64. The PEMs live in shell variables and reach curl through /dev/fd, never a file.
+# DRILL_NO_CERT=1 signs the drill in without the certificate, for a refusal arm.
+drill_appadmin=modx-drill@example.test
+drill_cert_item='Keycloak (non-production sign-in door) — modx-drill machine certificate (devbox)'
+_drill_crt= _drill_key=
+drill_tls_load() {   # 0 when the drill's certificate and key are in hand; a refusal names what is missing
+  [ -n "$_drill_key" ] && [ -n "$_drill_crt" ] && return 0
+  if [ -n "${MODX_DRILL_CERT:-}" ] || [ -n "${MODX_DRILL_KEY:-}" ]; then
+    [ -r "${MODX_DRILL_CERT:-}" ] && [ -r "${MODX_DRILL_KEY:-}" ] \
+      || { echo "drill certificate: MODX_DRILL_CERT and MODX_DRILL_KEY must both name readable files" >&2; return 1; }
+    _drill_crt=$(cat "$MODX_DRILL_CERT"); _drill_key=$(cat "$MODX_DRILL_KEY")
+  elif command -v vault >/dev/null 2>&1; then
+    _drill_key=$(vault get "$drill_cert_item" | base64 -d) && _drill_crt=$(vault field "$drill_cert_item" certificate | base64 -d) \
+      || { echo "drill certificate: the vault item '$drill_cert_item' could not be read" >&2; return 1; }
+  else
+    echo "drill certificate: no MODX_DRILL_CERT/MODX_DRILL_KEY and no vault on this ground" >&2; return 1
+  fi
+  [ -n "$_drill_key" ] && [ -n "$_drill_crt" ] || { echo "drill certificate: an empty certificate or key" >&2; return 1; }
+}
+# door_curl <with certificate 0|1> <curl args...> — the suite's curl array C, with the drill's certificate when asked
+door_curl() {
+  local tls=$1; shift
+  if [ "$tls" = 1 ]; then
+    "${C[@]}" --cert <(printf '%s\n' "$_drill_crt") --key <(printf '%s\n' "$_drill_key") "$@"
+  else
+    "${C[@]}" "$@"
+  fi
+}
 
 # --- signing in at the estate sign-in door (the mock is retired) -------------------------------
 # idp_sign_in <authorize-url> <address> -> prints the callback URL carrying the code, or nothing.
@@ -204,8 +235,12 @@ export MODX_ROOT=${MODX_ROOT:-/srv/local/modx}
 # the pair infra renders (below). An agent signs in AS the test user by its password — no act-as
 # outside production. The only form accepted is the door's; any other page is a refusal that names it.
 idp_sign_in() {
-  local loc=$1 who=$2 form action realm pw
-  form=$("${C[@]}" "$loc")
+  local loc=$1 who=$2 form action realm pw tls=0
+  if [ "$who" = "$drill_appadmin" ] && [ -z "${DRILL_NO_CERT:-}" ]; then
+    drill_tls_load || { echo "idp_sign_in: $who holds AppAdmin, so the door wants its machine certificate (see above)" >&2; return 1; }
+    tls=1
+  fi
+  form=$(door_curl "$tls" "$loc")
   action=$(printf '%s' "$form" | grep -o 'id="kc-form-login"[^>]*action="[^"]*"' | head -1 | sed 's/.*action="//; s/"$//')
   [ -n "$action" ] || { echo "idp_sign_in: the provider did not serve the door's sign-in form: $(printf '%s' "$form" | sed 's/<[^>]*>/ /g' | tr -s ' \n' ' ' | head -c 200)" >&2; return 1; }
   realm=$(printf '%s' "$loc" | sed -n 's#.*/realms/\([^/]*\)/.*#\1#p')
@@ -227,9 +262,9 @@ idp_sign_in() {
       || { echo "idp_sign_in: no password in the vault for $who in realm '$realm', and no rendered MODX_DOOR_*PASSWORD names it" >&2; return 1; }  # pragma: allowlist secret
   fi
   # The password goes on stdin, never in argv, where any process listing on the box would show it.
-  printf '%s' "$pw" | "${C[@]}" -o /dev/null -w '%{redirect_url}' -X POST \
+  printf '%s' "$pw" | door_curl "$tls" -o /dev/null -w '%{redirect_url}' -X POST \
     --data-urlencode "username=$who" --data-urlencode "password@-" --data-urlencode "credentialId=" \
-    "${action//&amp;/&}"
+    "${action//&amp;/\&}"
 }
 
 # door_can_sign_in <address> -> 0 when this ground can present that address's password (a vault, or
@@ -413,6 +448,21 @@ require_nonprod_door() {
   under_zone "$ctx_ep" "$(internal_zone)" && return 0
   echo "REFUSING TO RUN: a context's sso.oidc_auth_endpoint is '$ctx_ep' — not a non-production realm of" >&2
   echo "the door. These suites sign in, and never at production's door." >&2; exit 2
+}
+
+# --- MODX's log, for a suite that reads what a web request logged ---------------------------------
+# MODX's log is a stream on every ground (plugin errorLogStream, estate_log_target=error_log): a web
+# request's line goes to php-fpm's error log, which on a bench belongs to root and to the web server, so a
+# suite cannot read it. A suite whose assertion is WHAT a request logged — not where the log goes, which
+# tests/log-stream.sh asserts — turns the stream off for its run, so MODX writes its file
+# (error_log_filepath), and turns it back on in its cleanup. Bench suites only: it writes a setting row.
+log_file_for_run() {
+  _was_log_target=$(q "SELECT value FROM modx_system_settings WHERE \`key\`='estate_log_target';")
+  q "UPDATE modx_system_settings SET value='file' WHERE \`key\`='estate_log_target';"
+}
+log_file_restore() {
+  [ -n "${_was_log_target:-}" ] && q "UPDATE modx_system_settings SET value='$_was_log_target' WHERE \`key\`='estate_log_target';"
+  return 0
 }
 
 # --- the cache, and the two-second lie ----------------------------------------------------------

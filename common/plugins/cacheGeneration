@@ -1,0 +1,18 @@
+/**
+ * cacheGeneration — every machine serving one MODx database keeps its own cache and follows a generation
+ * kept in that database. Events: OnMODXInit (follow), OnCacheUpdate (announce).
+ *
+ * The whole of it is \Pustak\Modx\CacheGeneration (common/lib/CacheGeneration.php), which says why; this
+ * plugin only routes the two events to it. claude-shared design/modx-many-machines-skunkworks.md, part 1.
+ */
+
+require_once rtrim(MODX_CORE_PATH, '/') . '/components/pustak/lib/CacheGeneration.php';
+switch ($modx->event->name) {
+    case 'OnMODXInit':
+        \Pustak\Modx\CacheGeneration::onInit($modx);
+        break;
+    case 'OnCacheUpdate':
+        \Pustak\Modx\CacheGeneration::onCacheUpdate($modx);
+        break;
+}
+return;

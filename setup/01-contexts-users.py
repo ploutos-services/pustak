@@ -75,28 +75,9 @@ for ctx, settings in context_settings.items():
 # Declared in estate.py (imported at the top). This script only creates them; setup/04 owns groups
 # and grants, so a user created here has an active account and no access until 04 places them.
 
-import hashlib, secrets, time
-from domains import db_config
+from declared_users import create_declared_users
 
-for username, fullname, email, sso_only in USERS:
-    cur.execute("SELECT id FROM modx_users WHERE username=%s", (username,))
-    row = cur.fetchone()
-    if row:
-        print(f'  user exists: {username}')
-        continue
-    salt = secrets.token_hex(8)
-    secret = secrets.token_urlsafe(32) if sso_only else os.environ.get('MODX_ADMIN_PASS') or secrets.token_urlsafe(32)
-    password_hash = hashlib.sha512((salt + secret).encode()).hexdigest()
-    cur.execute(
-        "INSERT INTO modx_users (username, password, salt, active, sudo, createdon) VALUES (%s, %s, %s, 1, 0, %s)",
-        (username, password_hash, salt, int(time.time()))
-    )
-    user_id = cur.lastrowid
-    cur.execute(
-        "INSERT INTO modx_user_attributes (internalKey, fullname, email, address, comment) VALUES (%s, %s, %s, '', '')",
-        (user_id, fullname, email)
-    )
-    print(f'  created user: {username} (id={user_id}, {email})')
+create_declared_users(cur, USERS)
 
 conn.commit()
 cur.close()

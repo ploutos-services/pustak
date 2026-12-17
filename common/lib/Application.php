@@ -1,45 +1,30 @@
 <?php
 /**
- * Application.php — what THIS application presents as its own identity.
+ * Application.php — this application's rendered configuration, and the caller its door admits.
  *
- * Every player in the estate sends its badge as `X-Application-Badge` on every
- * call it makes to another application, read from one value called `WHOAMI`. Four of the five read
- * it from an environment variable. MODx cannot, and this file is the answer to "then what does it
- * read it from" so infra has something to render.
+ * `config()` reads `core/config/application.php`, which infra renders per ground (environment,
+ * commit, the estate identity directory, client_identity_trusted …). `acceptedClient()` names the
+ * caller from its client certificate. MODx presents no badge of its own: the application badge
+ * was retired in favour of the certificate (claude-shared design/badge-old-shape-retirement.md,
+ * step 4), and nothing outside MODx accepted MODx's badge by then.
  *
- * WHY NOT AN ENVIRONMENT VARIABLE — measured, not assumed. `grep getenv` over the PHP in this
- * repository returns hits only in tests/ and two CLI scripts: the application PHP-FPM serves reads
- * no environment at all. A badge rendered there produces no error, no log line and no header. It
- * would look done and be inert.
+ * WHY A RENDERED FILE AND NOT AN ENVIRONMENT VARIABLE — measured, not assumed. `grep getenv`
+ * over the PHP in this repository returns hits only in tests/ and CLI scripts: the application
+ * PHP-FPM serves reads no environment at all. A value rendered there produces no error, no log
+ * line and no effect. It would look done and be inert.
  *
- * WHY NOT A SYSTEM SETTING, which is what I said earlier and am correcting here. Settings
- * live in `modx_system_settings`, and `restore_modx_dev` loads production's dump whole — that is
- * exactly how production's `kuber.jwt_private_key` ended up on a dev bench (measured
- * 2026-08-02) and how four credentials landed in a transcript. Putting the badge there
- * recreates a defect the estate is currently building a scrub to undo. A badge is per environment;
- * a mechanism that copies production's onto every bench is the wrong mechanism, whatever else is
- * true of it.
+ * WHY NOT A SYSTEM SETTING. Settings live in `modx_system_settings`, and a restore loads
+ * production's dump whole, so a per-ground value kept there arrives on every bench as
+ * production's. A per-environment value needs a mechanism no restore carries.
  *
  * WHY NOT config.inc.php — MODX's own upgrader rewrites it. Nor config.context.php, which is
  * the host -> context map infra generates from setup/domains.py: two unrelated facts in one file is
  * the thing this estate keeps paying for.
  *
- * SO: `core/config/application.php`, a new file, rendered by infra alongside the three it already
- * templates for modx-prod. It returns an array. It is under `core/`, which carries MODX's own
- * deny rule, so it is not web-readable; it is not in the database, so no restore carries it; it is
- * not stock, so no upgrade rewrites it.
- *
- *     <?php
- *     return ['whoami' => 'the badge value for THIS environment'];
- *
- * ABSENT MEANS OMITTED, NOT REFUSED — and that is dev's settled semantics for this header
- * (`withBadge()`: absent = header omitted = today's behaviour), reused rather than
- * re-decided. It is deliberately NOT the rule another estate application uses, where an absent badge refuses the
- * call: there the badge is one half of the only credential the caller has, so a call without it
- * cannot succeed. Here the badge is additive to a token path that already works and enforcement is
- * off, so refusing on absence would break a working production the day it shipped and buy nothing.
- * The day kuber requires the badge at the door, the refusal comes from the door, which
- * is where a policy about who may call belongs.
+ * SO: `core/config/application.php`, rendered by infra alongside the config templates it already
+ * renders. It returns an array. It is under `core/`, which carries MODX's own deny rule, so it is
+ * not web-readable; it is not in the database, so no restore carries it; it is not stock, so no
+ * upgrade rewrites it.
  *
  * NO DEFAULT AND NO COMPOSITION. This file never invents a value, never appends an environment to
  * one, and never falls back to a name. The player never knows its ground.
@@ -50,44 +35,27 @@ namespace Pustak\Modx;
 
 final class Application
 {
-    /** Cached across a request; a page may render many kuber-backed tables. */
+    /** Cached across a request; a page may read several keys. */
     private static ?array $config = null;
 
     /**
-     * The badge this application presents, or null if none is rendered here.
+     * Read the rendered file once per process.
      *
      * @param string|null $corePath MODX_CORE_PATH; injected so tests need no MODX.
      */
-    public static function whoami(?string $corePath = null): ?string
+    private static function load(?string $corePath = null): void
     {
-        if (self::$config === null) {
-            $base = $corePath ?? (defined('MODX_CORE_PATH') ? MODX_CORE_PATH : '');
-            $file = rtrim($base, '/') . '/config/application.php';
-            $loaded = null;
-            if ($base !== '' && is_readable($file)) {
-                /** @noinspection PhpIncludeInspection */
-                $loaded = include $file;
-            }
-            self::$config = is_array($loaded) ? $loaded : [];
+        if (self::$config !== null) {
+            return;
         }
-        $badge = self::$config['whoami'] ?? null;
-        if (!is_string($badge)) {
-            return null;
+        $base = $corePath ?? (defined('MODX_CORE_PATH') ? MODX_CORE_PATH : '');
+        $file = rtrim($base, '/') . '/config/application.php';
+        $loaded = null;
+        if ($base !== '' && is_readable($file)) {
+            /** @noinspection PhpIncludeInspection */
+            $loaded = include $file;
         }
-        $badge = trim($badge);
-        return $badge === '' ? null : $badge;
-    }
-
-    /**
-     * The outbound identity headers for a call to another application: the badge if there is one,
-     * nothing if there is not. Never a placeholder, never a name standing in for a value.
-     *
-     * @return string[] curl-shaped `Header: value` strings, ready to merge with the caller's own.
-     */
-    public static function badgeHeaders(?string $corePath = null): array
-    {
-        $badge = self::whoami($corePath);
-        return $badge === null ? [] : ['X-Application-Badge: ' . $badge];
+        self::$config = is_array($loaded) ? $loaded : [];
     }
 
     /**
@@ -133,39 +101,9 @@ final class Application
         return $app;
     }
 
-    /**
-     * The INBOUND half: which caller, if any, presented this badge.
-     *
-     * `core/config/application.php` carries an `accept` map keyed by WHO IS CALLING — infra's
-     * shape, and the right one: a badge identifies its holder, so the thing being looked up is a
-     * name, and a flat `APPLICATION_BADGE_MONITORING` key would be an env-var name wearing a PHP
-     * costume.
-     *
-     * FAILS CLOSED, and that is not a preference here. modx serves the PUBLIC INTERNET
-     * (example.org, 200 anonymous, measured 2026-08-04) where trump, kuberb and rakhwala sit
-     * behind a private zone first. For them a door that opens when its credential is missing is a
-     * degraded state; for this application it is a public disclosure. No `accept` map, an empty
-     * one, or an empty stored value means NOBODY is recognised — never everybody.
-     *
-     * `hash_equals` because `===` on strings leaks length and prefix through timing, and this is
-     * the only place in this repository where an attacker chooses one side of a comparison.
-     *
-     * @param string|null $presented the raw X-Application-Badge header, or null if absent.
-     * @param string[]|null $allowed  callers permitted for THIS door; null means any accepted
-     *        caller. Passing a list is how a caller admitted for one purpose does not silently
-     *        gain another — dev's ACTUATOR_CALLERS-is-not-SEAM_CALLERS finding, which costs
-     *        nothing to honour now and cannot be retrofitted after the second caller exists.
-     * @return string|null the caller's name, or null if the badge matches nobody.
-     */
-    // acceptedCaller() — the BADGE acceptor — was deleted on 2026-08-14. The owner ruled
-    // that the application badge goes in favour of the certificate: a badge is a shared secret held
-    // by every acceptor, so any acceptor could impersonate the presenter. acceptedClient() below is
-    // the whole of caller identity now. The badge map may still be rendered in application.php for
-    // other readers; nothing here consults it.
-
     public static function config(string $key, ?string $corePath = null): ?string
     {
-        self::whoami($corePath);                 // populates self::$config from the rendered file
+        self::load($corePath);
         $v = self::$config[$key] ?? null;
         if (!is_string($v)) {
             return null;

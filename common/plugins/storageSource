@@ -1,0 +1,21 @@
+/**
+ * storageSource — tells xPDO about \Pustak\Modx\Sources\StorageMediaSource, the media source whose files live
+ * in the Storage service (claude-shared design/modx-many-machines-skunkworks.md, part 2). Event: OnMODXInit.
+ *
+ * WHY A PLUGIN. A media source row names its class, and xPDO loads only classes in a package it was given.
+ * A namespace's bootstrap.php would be another row on every ground; a plugin is deployed with the elements,
+ * on every ground, by the deploy that already runs. OnMODXInit fires on every request before any processor
+ * loads a media source.
+ */
+
+$lib = rtrim(MODX_CORE_PATH, '/') . '/components/pustak/lib/';
+spl_autoload_register(static function (string $class) use ($lib): void {
+    if (str_starts_with($class, 'Pustak\\Modx\\Sources\\')) {
+        $f = $lib . str_replace('\\', '/', substr($class, strlen('Pustak\\Modx\\'))) . '.php';
+        if (is_file($f)) {
+            require_once $f;
+        }
+    }
+});
+$modx->addPackage('Pustak\\Modx\\Sources', $lib, null, 'Pustak\\Modx\\');
+return;

@@ -1,8 +1,7 @@
 [[$Crumbs]]
 <div class="card mb-3 text-center">
 	<div class="card-header bg-dark text-white">[[*menutitle:default=`[[*pagetitle]]`]]</div>
-	<div class="card-body bg-info">
-		[[*longtitle:notempty=`<h5 class="card-title fw-bold">[[*longtitle]]</h5>`]]
-		[[*introtext:notempty=`<p class="card-text fst-italic">[[*introtext]]</p>`]]
-	</div>
+	<!-- No whitespace inside: a page with neither long title nor intro leaves this band :empty, and
+	     Bootstrap.5.CSS hides it (an empty cyan strip under the title on Essays, found in the owner's review). -->
+	<div class="card-body bg-info page-intro">[[*longtitle:notempty=`<h5 class="card-title fw-bold">[[*longtitle]]</h5>`]][[*introtext:notempty=`<p class="card-text fst-italic">[[*introtext]]</p>`]]</div>
 </div>

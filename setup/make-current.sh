@@ -98,7 +98,7 @@ cat > "$MODX_ROOT/core/config/config.inc.php" <<PHP
 \$database_user = '$MODX_DB_USER';
 \$database_password = getenv('MODX_DB_PASS') ?: '$MODX_DB_PASS';
 \$database_dsn = 'mysql:host=$MODX_DB_HOST;dbname=$MODX_DB_NAME;charset=utf8mb4';
-\$config_options = array('override_table' => 'MyISAM');
+\$config_options = array();   # no override_table: xPDO creates InnoDB, MODx 3's engine (design claude-shared library-innodb)
 \$driver_options = array();
 
 \$lastInstallTime = 1783973543;

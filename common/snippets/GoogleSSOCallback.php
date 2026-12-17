@@ -273,7 +273,7 @@ if ($expectedNonce === '' || ($payload['nonce'] ?? '') !== $expectedNonce) {
 // back-channel accepts, so every session opened can be named by it.
 // claude/shared/design/back-channel-logout-skunkworks.md.
 $doorSid = is_string($payload['sid'] ?? null) ? $payload['sid'] : '';
-if (!preg_match('/^[A-Za-z0-9-]{1,64}$/', $doorSid)) {
+if (!preg_match('/^[A-Za-z0-9_-]{1,64}$/', $doorSid)) {
     return $fail('the door\'s id_token carries no usable sid, so the back-channel sign-out could never '
                . 'end this session', 'SSO-20');
 }

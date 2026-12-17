@@ -397,16 +397,20 @@ if ($caller === null) {
 // docblock forbids. A digest compares against the repo without disclosing anything.
 if ($wantElements) {
     $out = ['environment' => Application::config('environment'), 'caller' => $caller, 'elements' => []];
+    // [table, name column, body column, kind], as MODX's own schema declares them
+    // (core/src/Revolution/mysql/mod{Plugin,Snippet,Chunk,Template}.php): a chunk lives in
+    // site_htmlsnippets, and a template's name is `templatename`. tests/elements-report-tables.php holds
+    // this list to that schema, because a wrong name here fails the query and the report says nothing.
     foreach ([
-        ['site_plugins',   'plugincode', 'plugin'],
-        ['site_snippets',  'snippet',    'snippet'],
-        ['site_chunks',    'snippet',    'chunk'],
-        ['site_templates', 'content',    'template'],
-    ] as [$table, $col, $kind]) {
+        ['site_plugins',      'name',         'plugincode', 'plugin'],
+        ['site_snippets',     'name',         'snippet',    'snippet'],
+        ['site_htmlsnippets', 'name',         'snippet',    'chunk'],
+        ['site_templates',    'templatename', 'content',    'template'],
+    ] as [$table, $nameCol, $col, $kind]) {
         // The table name is built from MODx's OWN prefix, never hardcoded: this estate's prefix is
         // modx_ but the value is a per-install fact and reading it costs nothing.
         $prefix = (string) $modx->getOption('table_prefix', null, 'modx_');
-        $sql = "SELECT name, LENGTH($col) AS len, SHA1($col) AS sha1 FROM {$prefix}{$table} ORDER BY name";
+        $sql = "SELECT $nameCol AS name, LENGTH($col) AS len, SHA1($col) AS sha1 FROM {$prefix}{$table} ORDER BY $nameCol";
         $st = $modx->prepare($sql);
         if ($st && $st->execute()) {
             foreach ($st->fetchAll(PDO::FETCH_ASSOC) as $row) {

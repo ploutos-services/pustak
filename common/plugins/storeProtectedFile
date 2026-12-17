@@ -75,6 +75,51 @@ if ($content === '' || preg_match('/^[0-9a-f]{40}$/i', $content)) {
 }
 
 $log = function ($m) use ($modx) { $modx->log(modX::LOG_LEVEL_ERROR, '[storeProtectedFile] ' . $m); };
+$env = '';   // the write's environment, read off the certificate below; the swap's log names it
+
+// ── the swap: content := sha1, real content type if the editor left the default ────────────────
+// One function, for both ways in: a file absorbed from the Protected directory ($file, deleted after), and a
+// file picked from the Storage library as `storage:<name>` ($file null: the bytes never touched this machine).
+$swap = function (string $rel, string $sha1, ?string $file) use ($modx, $resource, $log, &$env): void {
+    $resource->set('content', $sha1);
+    $resource->setProperties(['file' => $rel, 'sha1' => $sha1], 'storeProtectedFile');   // the absorb record the heal above reads
+    $ext = strtolower((string) pathinfo($rel, PATHINFO_EXTENSION));
+    if ($ext !== '') {
+        // getObject, NOT $resource->getOne('ContentType'): getOne ATTACHES the related object, and
+        // xPDO's save() re-syncs the FK from an attached relation — so a set('content_type', …) after
+        // a getOne is silently undone by the save it was made for. Measured on this bench: the debug
+        // log showed `match ct=8` and the row still saved 1.
+        $curId   = (int) $resource->get('content_type');
+        $current = $curId > 0 ? $modx->getObject(\MODX\Revolution\modContentType::class, $curId) : null;
+        $isDefault = $current && stripos((string) $current->get('mime_type'), 'text/html') !== false;
+        if (!$current || $isDefault) {
+            foreach ($modx->getIterator(\MODX\Revolution\modContentType::class) as $ct) {
+                $exts = array_map('trim', explode(',', strtolower((string) $ct->get('file_extensions'))));
+                if (in_array('.' . $ext, $exts, true)) {
+                    $resource->set('content_type', (int) $ct->get('id'));
+                    break;
+                }
+            }
+        }
+    }
+    if (!$resource->save()) {
+        $log('the sha1 swap did not save for resource ' . $resource->get('id')
+           . " — content still the path, file kept at '{$rel}'. The blob upload was idempotent; retry the save.");
+        return;
+    }
+    if ($file === null) {
+        $modx->log(modX::LOG_LEVEL_INFO, '[storeProtectedFile] ' . $rel . ' -> ' . $sha1 . ' from the Storage library (resource '
+            . $resource->get('id') . ').');
+        return;
+    }
+    if (!unlink($file)) {
+        $log("absorbed '{$rel}' as {$sha1} but could not remove the disk copy at '{$file}' — delete it "
+           . 'by hand; until then it is a second copy of bytes the store now owns.');
+    } else {
+        $modx->log(modX::LOG_LEVEL_INFO, '[storeProtectedFile] absorbed ' . $rel . ' -> ' . $sha1
+            . ' (resource ' . $resource->get('id') . ', ' . $env . '); disk copy removed.');
+    }
+};
 
 // ── the Protected DIRECTORY, from the media source row setup/20 wrote ──────────────────────────
 $protectedId = (int) $modx->getOption('storage.protected_source', null, 0);
@@ -85,6 +130,29 @@ $src = $modx->getObject(\MODX\Revolution\Sources\modMediaSource::class, $protect
 if (!$src) {
     $log("storage.protected_source={$protectedId} names no media source on this ground. "
        . 'Run setup/20-protected-files.py. Resource ' . $resource->get('id') . ' left as saved.');
+    return;
+}
+// ── A FILE PICKED FROM THE STORAGE LIBRARY: `storage:<name>` (StorageMediaSource's baseUrl). The bytes are in
+// Storage already; the name is looked up there, from whichever machine this save landed on, and the content
+// becomes its sha1. Nothing is uploaded and nothing is on this disk (design modx-many-machines, part 2).
+if (str_starts_with($content, 'storage:')) {
+    $name = trim(substr($content, strlen('storage:')), '/');
+    if (!($src instanceof \Pustak\Modx\Sources\StorageMediaSource) || !$src->initialize() || !$src->storage) {
+        $log("resource " . $resource->get('id') . " names '{$content}', but the Protected source is not the Storage "
+           . 'library on this ground (or could not reach the door). Left as saved.');
+        return;
+    }
+    try {
+        $sha1 = $src->storage->sha1($name);
+    } catch (\Throwable $ex) {
+        $log("could not read the Storage library for '{$name}': " . $ex->getMessage() . '. Resource ' . $resource->get('id') . ' left as saved.');
+        return;
+    }
+    if ($sha1 === null) {
+        $log("resource " . $resource->get('id') . " names '{$content}', and the Storage library holds no file by that name. Left as saved.");
+        return;
+    }
+    $swap(basename($name), strtolower($sha1), null);
     return;
 }
 $props    = $src->getPropertyList();
@@ -217,37 +285,4 @@ if ($doorSha !== $sha1) {
     return;
 }
 
-// ── the swap: content := sha1, real content type if the editor left the default ────────────────
-$resource->set('content', $sha1);
-$resource->setProperties(['file' => $rel, 'sha1' => $sha1], 'storeProtectedFile');   // the absorb record the heal above reads
-$ext = strtolower((string) pathinfo($rel, PATHINFO_EXTENSION));
-if ($ext !== '') {
-    // getObject, NOT $resource->getOne('ContentType'): getOne ATTACHES the related object, and
-    // xPDO's save() re-syncs the FK from an attached relation — so a set('content_type', …) after
-    // a getOne is silently undone by the save it was made for. Measured on this bench: the debug
-    // log showed `match ct=8` and the row still saved 1.
-    $curId   = (int) $resource->get('content_type');
-    $current = $curId > 0 ? $modx->getObject(\MODX\Revolution\modContentType::class, $curId) : null;
-    $isDefault = $current && stripos((string) $current->get('mime_type'), 'text/html') !== false;
-    if (!$current || $isDefault) {
-        foreach ($modx->getIterator(\MODX\Revolution\modContentType::class) as $ct) {
-            $exts = array_map('trim', explode(',', strtolower((string) $ct->get('file_extensions'))));
-            if (in_array('.' . $ext, $exts, true)) {
-                $resource->set('content_type', (int) $ct->get('id'));
-                break;
-            }
-        }
-    }
-}
-if (!$resource->save()) {
-    $log('the sha1 swap did not save for resource ' . $resource->get('id')
-       . " — content still the path, file kept at '{$rel}'. The blob upload was idempotent; retry the save.");
-    return;
-}
-if (!unlink($file)) {
-    $log("absorbed '{$rel}' as {$sha1} but could not remove the disk copy at '{$file}' — delete it "
-       . 'by hand; until then it is a second copy of bytes the store now owns.');
-} else {
-    $modx->log(modX::LOG_LEVEL_INFO, '[storeProtectedFile] absorbed ' . $rel . ' -> ' . $sha1
-        . ' (resource ' . $resource->get('id') . ', ' . $env . '); disk copy removed.');
-}
+$swap($rel, $sha1, $file);

@@ -41,6 +41,26 @@ def _socket_kwargs():
     return {'unix_socket': path} if path else {}
 
 
+def _tls_kwargs():
+    """pymysql's TLS arguments when MODX_DB_SSL_CA names a CA bundle, else `{}`.
+
+    A database server that sets require_secure_transport refuses every login without TLS, so
+    the setup scripts run against such a server (12-sso.py and 13-storage-gate.py among them)
+    need to speak it. With a CA named, the connection is encrypted AND the
+    server is checked: its certificate must chain to that CA and name MODX_DB_HOST. Encryption
+    without the check would accept any server that answered on the address.
+
+    Unset, this returns `{}` and no ground moves by a byte. A CA that is named but cannot be read
+    is refused here by name, before any connection, rather than surfacing as a handshake error.
+    """
+    ca = os.environ.get('MODX_DB_SSL_CA')
+    if not ca:
+        return {}
+    if not os.access(ca, os.R_OK):
+        raise SystemExit(f"domains: MODX_DB_SSL_CA names {ca}, which cannot be read")
+    return {'ssl_ca': ca, 'ssl_verify_cert': True, 'ssl_verify_identity': True}
+
+
 def db_config():
     """
     MODx DB connection kwargs, from the environment. NO DEFAULTS for the credentials.
@@ -97,4 +117,5 @@ def db_config():
                 password=os.environ['MODX_DB_PASS'],
                 database=os.environ.get('MODX_DB_NAME', 'modx'),
                 charset='utf8mb4',
-                **_socket_kwargs())
+                **_socket_kwargs(),
+                **_tls_kwargs())

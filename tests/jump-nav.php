@@ -91,9 +91,14 @@ foreach ($rs as $r) {
     if (preg_match_all('#<div\b([^>]*)>#i', $c, $m, PREG_SET_ORDER | PREG_OFFSET_CAPTURE)) {
         foreach ($m as $x) {
             $a = $x[1][0];
-            if (strpos($a, 'bg-info') === false || strpos($a, 'font-monospace') === false) { continue; }
-            if (strpos($a, 'data-nav=') !== false) { continue; }   // counted above as a declaration
+            // jumpNav's own rule: a header is a div that carries data-nav OR the old style, and an id. The raw
+            // content holds a [[$sectionHead]] as the CALL, never its div, so a div with data-nav here was written
+            // by hand and is a header in its own right: platform/regisgtry-1522's "Registries" was skipped as
+            // "counted above", and the nav's correct second entry read as a mismatch on staging.
+            $navd = strpos($a, 'data-nav=') !== false;
+            if (!$navd && (strpos($a, 'bg-info') === false || strpos($a, 'font-monospace') === false)) { continue; }
             if (!preg_match('#\bid="([^"]+)"#', $a, $id)) { continue; }
+            if (preg_match('#\bdata-nav="\s*[^"\s][^"]*"#i', $a)) { $want[$x[0][1]] = $id[1]; continue; }
             // jumpNav needs something to LABEL the entry with. A handful of headers carry only a
             // `<span class="birdy">` with no text — their visible name is painted by script — so
             // there is nothing to put in the nav and jumpNav correctly emits none. That is a gap in

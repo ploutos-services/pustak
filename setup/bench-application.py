@@ -17,7 +17,8 @@ What it declares, and from where:
            (law 2.5: the bench is every agent's), estate.tenant_apps_file, modxsearch.ask_url (the
            bench's own modxsearch-local, which infra leaves out on dev), estate_env_color when
            ESTATE_ENV_COLOR is set (infra's colour row); per context base_url '/' and session_name,
-           one cookie per context.
+           one cookie per context; estate_identity_dir, where infra's estate-identity role puts modx's
+           certificate on this box, when the file has none and the directory holds one.
 One setup on every environment (the owner's ruling: every environment uses the setup codified in
 pustak): nginx sets X-Tenant and serves each context by its name. This file goes when infra's
 renderer writes development's application.php too.
@@ -59,11 +60,28 @@ def derived():
     return out
 
 
+def identity_dir(name='modx'):
+    """Where infra's estate-identity role places the identity `name` on a box: its own default, read from
+    config roles/estate-identity/defaults/main.yml (`/etc/estate-identity/{{ estate_identity.split('@')[0] }}`).
+    None when the rule cannot be read or the directory holds no cert.pem: then the key stays unwritten and
+    deliverStorageFile takes its bearer path, as it says in the error log."""
+    rule = os.path.join(CONFIG, 'ansible', 'ansible', 'roles', 'estate-identity', 'defaults', 'main.yml')
+    try:
+        m = re.search(r"^estate_identity_dir:\s*(/\S*/)\{\{\s*estate_identity\.split\('@'\)\[0\]\s*\}\}\s*$",
+                      open(rule).read(), re.M)
+    except OSError:
+        return None
+    d = (m.group(1) + name) if m else None
+    return d if d and os.path.isfile(os.path.join(d, 'cert.pem')) else None
+
+
 def sign_in():
     """[issuer, OpenBao address, 'ctx,ctx,…'] for the bench's sign-in: the issuer and the contexts
-    holding a door client from infra's derivation, the dev OpenBao from config scripts/ports.yaml
-    (the one service: openbao, env: dev row with a name). Refuses on none or two."""
-    import yaml
+    holding a door client from infra's derivation, the dev OpenBao from the estate's declared ports in
+    NetBox, read through infra's config scripts/ports_rows.py (the one service: openbao, env: dev row
+    with a name; config 0f0c6b37 deleted ports.yaml). Refuses on none or two."""
+    sys.path.insert(0, os.path.join(CONFIG, 'scripts'))
+    import ports_rows
     d = derived()
     issuer = (d.get('system') or {}).get('sso.issuer')
     if not issuer:
@@ -79,9 +97,9 @@ def sign_in():
         elif isinstance(n, list):
             for v in n:
                 walk(v)
-    walk(yaml.safe_load(open(os.path.join(CONFIG, 'scripts', 'ports.yaml'))))
+    walk(list(ports_rows.rows()))
     if len(set(rows)) != 1:
-        raise SystemExit(f"REFUSED: config scripts/ports.yaml gives {sorted(set(rows)) or 'no'} dev OpenBao, not one.")
+        raise SystemExit(f"REFUSED: NetBox's declared ports give {sorted(set(rows)) or 'no'} dev OpenBao, not one.")
     return [issuer, rows[0], ','.join(ctxs)]
 
 
@@ -148,6 +166,11 @@ def main():
                 for ctx in domains.CONTEXTS}
 
     doc = {k: v for k, v in current.items() if k not in ('environment', 'settings')}
+    # THE BENCH'S CLIENT CERTIFICATE: infra's modx-web render writes estate_identity_dir for the grounds it
+    # runs; a bench built from nothing had no writer for it, so storeProtectedFile could prove nothing to the
+    # storage door and tests/protected-absorb.php went red on a sound bench. A value already in the file wins.
+    if 'estate_identity_dir' not in doc and identity_dir():
+        doc['estate_identity_dir'] = identity_dir()
     doc['environment'] = 'development'
     doc['settings'] = {'system': system, 'contexts': contexts}
     text = ('<?php\n// Rendered by modx setup/bench-application.py. The keys other than environment\n'

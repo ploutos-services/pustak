@@ -1,0 +1,20 @@
+/**
+ * errorLogStream — MODX's log goes to PHP's error_log(), the ground's stream, not to a file in the docroot.
+ * Event: OnContextInit.
+ *
+ * WHY. Twelve-factor's eleventh factor, logs are a stream: MODX wrote its error log to
+ * <MODX_ROOT>/core/logs/error.log, a file on the docroot. PHP's error_log() is the ground's stream — the
+ * container's standard error on staging and production, the pool's log on a bench.
+ *
+ * WHY THIS EVENT. modX::_initContext() sets the log target from the settings and then fires
+ * OnContextInit, on every context initialisation (a request, a switchContext, a command-line
+ * initialize). Replacing the target here is the first moment the settings are known and the last
+ * before anything a page runs can log.
+ *
+ * WHEN. Only while the system setting `estate_log_target` is `error_log` (setup/02-system-settings.py
+ * writes it on every ground). Any other value, or the setting absent: MODX's own target stands.
+ */
+
+require_once rtrim(MODX_CORE_PATH, '/') . '/components/pustak/lib/ErrorLogRegister.php';
+\Pustak\Modx\ErrorLogRegister::attach($modx);
+return;

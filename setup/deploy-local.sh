@@ -15,7 +15,7 @@
 # copies, which are production's), then elements from common/, then the cache.
 #
 # Ground: MODX_ROOT (no default — name the bench, as make-current.sh and modx-snapshot.sh do),
-# MODX_DB_SOCKET (default /run/mysqld/mysqld.sock), the software repo beside this file, and the
+# MODX_DB_SOCKET (default /run/mysqld/mysqld.sock when MODX_DB_HOST is unset or localhost), the software repo beside this file, and the
 # estate repo beside it as ../modx-estate unless MODX_ESTATE_REPO names another checkout.
 set -euo pipefail
 
@@ -33,7 +33,14 @@ while [[ $# -gt 0 ]]; do
 done
 
 export MODX_ROOT="${MODX_ROOT:?MODX_ROOT not set — name the bench docroot to deploy onto; there is no default}"
-export MODX_DB_SOCKET=${MODX_DB_SOCKET:-/run/mysqld/mysqld.sock}
+# THE SOCKET ONLY FOR A DATABASE ON THIS BOX. pymysql takes a socket over the host whenever one is named
+# (setup/domains.py), so a default socket under a bench whose database is elsewhere sent every write to this
+# box's own server instead — a different database than the bench's config names.
+if [[ -z ${MODX_DB_HOST:-} || $MODX_DB_HOST == localhost ]]; then
+  export MODX_DB_SOCKET=${MODX_DB_SOCKET:-/run/mysqld/mysqld.sock}
+else
+  unset MODX_DB_SOCKET
+fi
 export MODX_ESTATE=${MODX_ESTATE:-$ESTATE/estate.json}
 [[ -d $MODX_ROOT/core ]] || { echo "deploy-local: no bench at $MODX_ROOT" >&2; exit 2; }
 
@@ -54,6 +61,11 @@ git -C "$ESTATE" archive "$EREF" seat estate.json | tar -x -C "$SCRATCH/estate"
 
 if [[ $DO_DOCS = 1 ]]; then
   echo "deploy-local: documents from estate $es"
+  # A context the estate lists under context_removals leaves this ground before its pages are pushed. A software
+  # ref older than the step has no such file and removes nothing.
+  if [[ -f "$SCRATCH/modx/setup/23-remove-context.php" ]]; then
+    php -- "$MODX_ROOT" "$SCRATCH/estate/estate.json" < "$SCRATCH/modx/setup/23-remove-context.php"
+  fi
   MODX_REPO_DIR="$SCRATCH/modx" MODX_ESTATE="$SCRATCH/estate/estate.json" python3 "$SCRATCH/estate/seat/push.py"
 fi
 if [[ $DO_ELEMENTS = 1 ]]; then

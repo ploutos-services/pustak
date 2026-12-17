@@ -58,6 +58,7 @@ suites=(
   "bash tests/simplesearch-untouched.sh"
   "$PHP_RUN $REPO/tests/actuator-verdicts.php"
   "$PHP_RUN $REPO/tests/actuator-typed.php"
+  "$PHP_RUN $REPO/tests/elements-report-tables.php"
   "$PHP_RUN $REPO/tests/context-base.php"
   "$PHP_RUN $REPO/tests/standing-and-term.php"
   "$PHP_RUN $REPO/tests/diagnostics.php"
@@ -65,12 +66,18 @@ suites=(
   "bash tests/verify-protection-wrong-class.sh"
   "$PHP_RUN $REPO/tests/tableRenderer-auth.php"
   "$PHP_RUN $REPO/tests/tableRenderer-backlog-record.php"
+  "$PHP_RUN $REPO/tests/tableRenderer-atom.php"
+  "$PHP_RUN $REPO/tests/feedView-atom.php"
   "bash tests/clear-cache-reaches-contexts.sh"
   "bash tests/head-favicon.sh"
+  "bash tests/ask-box-open-site.sh"
   "$PHP_RUN $REPO/tests/jump-nav.php"
   "$PHP_RUN $REPO/tests/tenant-jumps.php"
   "bash tests/protect-on-save.sh"
   "bash tests/create-documents.sh"
+  "bash tests/move-between-contexts.sh"
+  "bash tests/remove-context.sh"
+  "bash tests/tables-innodb.sh"
   "bash tests/protected-absorb.sh"
   "bash tests/context-protection.sh"
   "bash tests/element-names-bind.sh"
@@ -99,9 +106,13 @@ suites=(
   "bash tests/sso-renew.sh"
   "bash tests/backchannel-logout.sh"
   "bash tests/admin-door.sh"
+  "bash tests/admin-door-real.sh"
   "bash tests/estate-brand.sh"
+  "bash tests/log-stream.sh"
+  "bash tests/ground-check.sh"
   "bash tests/unknown-address-refused.sh"
   "bash tests/ground-is-the-shipped-version.sh"
+  "bash tests/two-machines.sh"
 )
 # AND THE SUITES OF WHAT AN INSTALL ADDS. A part this repository carries beyond the published
 # enhancement has its suite named in tests/local.list (one command per line, $PHP_RUN and $REPO as
@@ -147,6 +158,7 @@ before_apply=(
   "$PHP_RUN $REPO/tests/signing-out-really-signs-out.php"
   "$PHP_RUN $REPO/tests/kuber-google-token.php"
   "$PHP_RUN $REPO/tests/tableRenderer-backlog-record.php"
+  "$PHP_RUN $REPO/tests/tableRenderer-atom.php"
   "python3 tests/widest-group-derives.py"
   "python3 tests/element-body-db-form.py"
   "bash tests/pull-direction.sh"
@@ -285,7 +297,21 @@ if [ -n "${MODX_PHP_RUN:-}" ]; then
       "bash tests/sso-renew.sh") not_here+=("sso-renew.sh (its stand-in kuber reader is on this machine's loopback; MODx is in a container)") ;;
       "bash tests/backchannel-logout.sh") not_here+=("backchannel-logout.sh (its stub door keys are on this machine's loopback; MODx is in a container)") ;;
       "bash tests/admin-door.sh") not_here+=("admin-door.sh (its stub door is on this machine's loopback; MODx is in a container)") ;;
+      "bash tests/two-machines.sh") not_here+=("two-machines.sh (it copies the docroot and serves both copies with this machine's PHP; MODx is in a container)") ;;
       "bash tests/before-apply-touches-nothing.sh") not_here+=("before-apply-touches-nothing.sh (its sandbox is a user namespace, where the container's PHP cannot be reached through sudo docker; the deploy verb runs --before-apply itself)") ;;
+      *) keep+=("$s") ;;
+    esac
+  done
+  suites=("${keep[@]}")
+fi
+# THE DRILL'S MACHINE CERTIFICATE. admin-door-real.sh presents it at the real door. A ground with no vault gets it
+# only as MODX_DRILL_CERT and MODX_DRILL_KEY, which infra renders. Until then the suite is listed
+# as not run, with that reason, instead of refusing every night for a ground fact.
+if [ -z "${MODX_DRILL_CERT:-}" ] && ! command -v vault >/dev/null 2>&1; then
+  keep=()
+  for s in "${suites[@]}"; do
+    case "$s" in
+      "bash tests/admin-door-real.sh") not_here+=("admin-door-real.sh (no MODX_DRILL_CERT/MODX_DRILL_KEY and no vault: the drill's machine certificate is not on this ground)") ;;
       *) keep+=("$s") ;;
     esac
   done

@@ -137,34 +137,6 @@ foreach (['group' => $groupForm, 'consumes' => $consumesForm] as $label => $fixt
         'got: ' . json_encode($state['requirements']));
 }
 
-echo "\nWHOAMI does not come from the environment, because this role has none\n";
-$whoamiFixture = ['requires' => [
-    ['key' => 'WHOAMI', 'kind' => 'secret', 'required' => true, 'validate' => 'presence'],
-]];
-$badgeRoot = sys_get_temp_dir() . '/actuator-whoami-' . getmypid();
-@mkdir($badgeRoot . '/config', 0700, true);
-file_put_contents($badgeRoot . '/config/application.php', "<?php return ['whoami' => 'from-the-file'];");
-\Pustak\Modx\Application::resetForTests();
-$asked = [];
-$w = Actuator::verdicts($whoamiFixture,
-                        Actuator::webReader(reader(['WHOAMI' => 'from-the-settings-table'], $asked), $badgeRoot));
-check(!in_array('WHOAMI', $asked, true),
-    'the settings table is NOT asked for WHOAMI even where it is required — it is a rendered file',
-    'asked: ' . json_encode($asked));
-check($w['requirements'][0]['detail'] === 'ok',
-    'and the rendered file satisfies it, so a present badge does not report "not set"',
-    'got: ' . json_encode($w['requirements'][0]));
-// The other direction: no file, and the settings table holding a value must NOT rescue it.
-@unlink($badgeRoot . '/config/application.php');
-\Pustak\Modx\Application::resetForTests();
-$asked = [];
-$w2 = Actuator::verdicts($whoamiFixture,
-                         Actuator::webReader(reader(['WHOAMI' => 'from-the-settings-table'], $asked), $badgeRoot));
-check($w2['requirements'][0]['detail'] === 'not set',
-    'no rendered file -> not set, even with a settings row of that name present',
-    'got: ' . json_encode($w2['requirements'][0]));
-@rmdir($badgeRoot . '/config'); @rmdir($badgeRoot);
-\Pustak\Modx\Application::resetForTests();
 // Scanned with PHP's own tokenizer, not with strpos or a regex. The first version was
 // `strpos($src, 'getenv(') === false` and it FAILED on a correct file: Actuator.php's own docblock
 // explains why getenv() must not be used, and the words tripped the check. That is @dev's

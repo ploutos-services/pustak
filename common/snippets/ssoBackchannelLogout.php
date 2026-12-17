@@ -154,7 +154,7 @@ if (!(($claims->events ?? null) instanceof stdClass)
 // sid REQUIRED. A token naming only `sub` would end every session of that person, including ones
 // they open after it; the door is set to send sid.
 $sid = $claims->sid ?? null;
-if (!is_string($sid) || !preg_match('/^[A-Za-z0-9-]{1,64}$/', $sid)) {
+if (!is_string($sid) || !preg_match('/^[A-Za-z0-9_-]{1,64}$/', $sid)) {
     $refuse('no usable sid');
 }
 if (property_exists($claims, 'nonce')) {

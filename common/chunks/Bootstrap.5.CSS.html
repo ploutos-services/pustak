@@ -97,10 +97,19 @@
    free to grow on paper, or the printout is one page cut at the viewport's height. */
 @media print{
   .bd-sidebar{display:none!important}
+  /* A closed section does not print (Bootstrap's .collapse:not(.show)), so neither does its heading,
+     which is the block just before it (sectionStart). */
+  .sectionCounter:has(+ .collapse:not(.show)){display:none!important}
   body>div[style]{display:block!important;height:auto!important}
   body>div[style]>div[style]{display:block!important;overflow:visible!important}
   /* .bd-sidebar is the folder page's own menu column (folderContent), the page.folder twin of
      the left column; its main is the same shape as .modx-main and takes the same width. */
   .modx-main,.bd-sidebar+main{width:100%!important;max-width:100%!important;margin:0!important;flex:0 0 100%!important;padding:0!important}
 }
+/* A folding section's heading (sectionStart) wears a chevron at its edge: down while folded, turned up
+   while open. The words "Show"/"Hide" stay in the heading for screen readers (.toggle-text). */
+.toggle-chev{display:inline-block;transition:transform .2s ease}
+.toggle-chev.is-open{transform:rotate(180deg)}
+/* A page with no long title and no intro draws no empty band under its title (pageTitle). */
+.page-intro:empty { display: none; }
 </style>

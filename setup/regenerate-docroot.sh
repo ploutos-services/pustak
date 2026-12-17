@@ -94,7 +94,21 @@ EXCLUDES=(
   --exclude=./core/components/pustak
   --exclude=./setup
   --exclude=./config.context.php
+  --exclude=./core/logs
+  --exclude=./core/config/*
 )
+# core/config/*  every file there is the ground's: config.inc.php and application.php above, and
+#              tenant-apps.json (estate.tenant_apps_file, rendered beside them), which the tar built
+#              2026-12-12 carried until this line.
+# core/logs/   MODX's log file when its stream has not taken it (setup/02 error_log_filepath): runtime,
+#              and whatever a bench logged. Found in the first tar built after the stream landed.
+# assets/ OTHER THAN components/   a bench's own working files (a demo's data, an upload) are the
+#              ground's content, not the software's; only the add-ons' assets ship. Excluded by name,
+#              read from the tree, so a new one is excluded without an edit here.
+for _a in "$MODX_ROOT"/assets/*; do
+  [ -e "$_a" ] || continue
+  [ "$(basename "$_a")" = components ] || EXCLUDES+=(--exclude="./assets/$(basename "$_a")")
+done
 
 echo "building $OUT from $MODX_ROOT"
 tar czf "$OUT" -C "$MODX_ROOT" "${EXCLUDES[@]}" .

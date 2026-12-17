@@ -58,6 +58,7 @@ cleanup() {
   q "DELETE FROM modx_site_content WHERE context_key='$CTX' AND alias='$ALIAS';" >/dev/null 2>&1
   q "UPDATE modx_system_settings SET value='$was_url' WHERE \`key\`='kuber.reader_url';" >/dev/null 2>&1
   q "UPDATE modx_site_plugins SET disabled=0 WHERE name='ssoRenew';" >/dev/null 2>&1
+  log_file_restore >/dev/null 2>&1
   # local_php is a function, so `local_php -S … &` is a subshell and $! is ITS pid: kill the php under
   # it first, or the server outlives the run (136 of them were found in /tmp on 2026-10-12).
   [ -n "${listener:-}" ] && { pkill -P "$listener" 2>/dev/null; kill "$listener" 2>/dev/null; }
@@ -65,6 +66,7 @@ cleanup() {
   rm -rf "$tmp"
 }
 trap cleanup EXIT
+log_file_for_run   # the assertions read what a request logged, from MODX's file (lib.sh)
 
 # --- the server-side session, read and edited by key -------------------------------------------
 # The MODx session is a row in modx_session, PHP-serialised. Only two scalars are ever edited here

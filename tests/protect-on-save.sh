@@ -332,6 +332,15 @@ clear_cache
 # and no production or staging ground holds them.
 # A flag like MAY_BREAK=1 would be forgotten in exactly the case that matters.
 hosts=$(q "SELECT value FROM modx_context_setting WHERE \`key\`='http_host';")
+# A named estate file that does not exist leaves the bench names underived, and an empty list made this
+# ground read as a real one: the block was skipped and the suite passed on a placeholder (run-all.sh
+# --requirements). Unset is still allowed (no bench there); named and missing is refused.
+if [ -n "${MODX_ESTATE:-}" ] && [ ! -f "$MODX_ESTATE" ]; then
+  echo "  REFUSING: MODX_ESTATE names '$MODX_ESTATE', which is not a file, so this ground's bench names" >&2
+  echo "          cannot be derived and a bench cannot be told from a real ground." >&2
+  summary
+  exit 2
+fi
 bench_names=$(python3 "$REPO/setup/bench-application.py" --names) || bench_names=''
 notbench=$( { printf '%s\n' "$hosts" | grep -vxF "${bench_names:-(none)}" || true; } | grep -c . || true)
 # A ground whose contexts are named, none of them a bench name, is a REAL ground, and on a real ground

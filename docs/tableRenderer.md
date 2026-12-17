@@ -128,9 +128,10 @@ person who is reading.**
 
 What happens when someone opens that page:
 
-- **Signed in** — the fetch carries a 60-second signed assertion saying *who they are*. The other
-  system decides what that person may see, exactly as it would if they had signed in to it
-  directly. Two people opening the same page can correctly see different numbers, or one of them
+- **Signed in** — the reader's door access token is exchanged at the door for a token whose
+  audience is the `&auth` name, and the fetch carries it as `Authorization: Bearer`. MODx signs
+  nothing. The other system decides what that person may see, exactly as it would if they had
+  signed in to it directly. Two people opening the same page can correctly see different numbers, or one of them
   nothing at all.
 - **Not signed in** — nothing is asked and nothing is shown. Blank. The page never falls back to
   asking on the site's behalf, because that would hand one person's figures to whoever opened the
@@ -146,9 +147,25 @@ Three things about it worth knowing:
   open the page. That is still MODx's job — a page holding sensitive figures should be protected
   like any other.
 
-To use it for a new system, ask infra for a keypair (the private half becomes the system setting
-`<name>.jwt_private_key`, the public half goes to that system) and then `&auth=`<name>``. No change
-to this snippet is needed.
+Signed in means three facts agree: MODx holds a web session for this context, the session carries
+the address the door verified at sign-in (`sso.verified_email`), and that address is the one on the
+account. Anything less, and no request is made.
+
+To use it for a new system: the system must be a door client that accepts tokens with its name as
+audience, and this context's door client must be allowed to exchange for it (an `audience-<name>`
+scope at the door, which is infra's). Then write `&auth=`<name>``. No change to this snippet is needed.
+
+## A heat map — coloured cells, a totals row, one key over several tables
+
+A feed that describes itself (`columns`, `rows`, `legend`) can draw a heat map
+(`shared/design/heat-map-tables-skunkworks.md`):
+
+- a column of type **`heat`** colours the whole cell from the `legend` entry whose `status` is the value, and
+  keeps the value as text in it; a value the legend does not name stays plain. Such a table gets rules
+  between its columns (`estate-grid`);
+- **`totals`**, an object of column key to value, is drawn as the table's totals row, as given;
+- **`tables`**, a list of tables each with its own `title`, `columns`, `rows` and `totals`, draws the
+  document's `legend` once above the first table and none under each.
 
 ## When nothing appears
 
@@ -160,8 +177,8 @@ why. **View source and search for `tableRenderer`:**
 <!-- tableRenderer: no <script type="application/ld+json" id="contacts"> block found in this page -->
 <!-- tableRenderer: &url requires an uncached call — write [[!tableRenderer instead of [[tableRenderer -->
 <!-- tableRenderer: &rows path 'jobs' does not exist in the data (no 'jobs') -->
-<!-- tableRenderer: no signed-in, Google-verified reader: nothing was requested from 'kuber' -->
-<!-- tableRenderer: system setting kuber.jwt_private_key is empty — refusing to fetch … -->
+<!-- tableRenderer: no signed-in, door-verified reader: nothing was requested from 'kuber' -->
+<!-- tableRenderer: the door gave no token for 'kuber' (no access token in the session, or the exchange was refused) — nothing was requested from … -->
 ```
 
 Nearly always a missing comma, a smart quote where a straight one belongs, or a name that does not

@@ -71,7 +71,11 @@ POL_LOAD = 3                                                        # Load Only 
 
 # The startup document body (this context's landing page). The owner owns it after first pull via the
 # seat; this is only the seed so the context serves something meaningful on day one.
-STARTUP_HTML = os.environ.get('CTX_STARTUP_HTML') or (
+# An estate entry may give the landing page's body (`home_body`), as `ideas` does (its essays listed by
+# [[$folderContent]], as the family site's Essay page lists them): a public site's day-one page is
+# its own, not the working-notes seed.
+HOME_BODY = _SPEC.get('home_body') if isinstance(_SPEC.get('home_body'), str) and _SPEC.get('home_body') else None
+STARTUP_HTML = os.environ.get('CTX_STARTUP_HTML') or HOME_BODY or (
     f"<h1>{CTX_NAME} — notes</h1>\n"
     "<p>Working notes surface. Pages live here so nothing has to be carried in your head.</p>\n"
     "<p>Add pages under this context; edit their content in VSCode through the seat and deploy.</p>")
@@ -123,7 +127,7 @@ elif not home_id:
         (type,pagetitle,longtitle,alias,description,published,template,context_key,content,
          richtext,searchable,cacheable,createdon,menuindex,hidemenu)
         VALUES ('document',%s,%s,%s,'',1,%s,%s,%s,0,1,1,%s,0,0)""",
-        (CTX_NAME, f"{CTX_NAME} — notes", home_alias, TEMPLATE, CTX_KEY,
+        (CTX_NAME, CTX_NAME if HOME_BODY else f"{CTX_NAME} — notes", home_alias, TEMPLATE, CTX_KEY,
          STARTUP_HTML, int(time.time())))
     home_id = cur.lastrowid
     print(f"  created startup document: {home_alias} (id={home_id})")
@@ -155,7 +159,10 @@ SUPPORT_PAGES = [
     # alias,          pagetitle,      template,     cacheable, content
     ('login',         'Login',        TMPL_PUBLIC,  1, ''),
     ('logout',        'Logout',       TMPL_PUBLIC,  0, '[[!GoogleSSOLogout]]'),
-    ('search',        'Search',       TMPL_FULL,    1, ''),
+    # The calls every context's Search page carries, as setup/03 writes them (tests/simplesearch-untouched.sh);
+    # empty here, anishamittal's search box led to a page with nothing behind it (staging nightly, 2026-11-10).
+    ('search',        'Search',       TMPL_FULL,    1,
+     '[[!SimpleSearchForm  ]]\n \n<h2>Results</h2>\n[[!SimpleSearch? &showExtract=`0` &tpl=`Bootstrap.5.SearchResult`]]\n'),
     ('unauthorized',  'Unauthorized', TMPL_PUBLIC,  1, ''),
     ('error',         'Error',        TMPL_PUBLIC,  1, ''),
     ('unavailable',   'Unavailable',  TMPL_PUBLIC,  1, ''),
@@ -169,16 +176,40 @@ SUPPORT_PAGES = [
     ('public',        'Public',       TMPL_PUBLIC,  1, ''),
 ]
 
-def ensure_doc(alias, pagetitle, template, parent, published, menuindex, cacheable=1, content=''):
+# SEARCHABLE (design claude-shared design/library-public-essays-skunkworks.md section 2.4): a context
+# whose estate entry says `"searchable": true` is open to search engines. Its robots page allows
+# crawling and names the sitemap, and is served as text at /robots.txt; a sitemap page (pdoSitemap,
+# the pages shown in the menu, so never the hidden support pages; its excludeChildrenOf empties the
+# list, measured on the bench; uncached, because pdoSitemap's own cache sits outside every MODx cache
+# clear and served the list from before the essays moved) is served as XML at /sitemap.xml. Both have no template (id 0), so
+# nothing but their body is sent. Every other context keeps robots `Disallow: /`.
+SEARCHABLE = _SPEC.get('searchable') is True
+if SEARCHABLE and CTX_KEY in PROTECTED_CONTEXTS:
+    raise SystemExit(f'11-add-context: {CTX_KEY} is declared both protected and searchable — '
+                     'a search engine cannot read a page behind the sign-in. Nothing written.')
+CT_HTML, CT_XML, CT_TEXT = 1, 2, 3          # modx_content_type rows MODx installs with these ids
+EXT = {CT_HTML: '', CT_XML: '.xml', CT_TEXT: '.txt'}
+if SEARCHABLE:
+    SUPPORT_PAGES = [p for p in SUPPORT_PAGES if p[0] != 'robots']
+
+def ensure_doc(alias, pagetitle, template, parent, published, menuindex, cacheable=1, content='',
+               content_type=CT_HTML):
     """Create-or-return a document by (context, alias, parent). Idempotent: re-running against an
     existing context fills gaps rather than duplicating. On an EXISTING doc it reconciles the
     content + cacheable to the declared value, so a context built by an older 11 (empty logout,
     cacheable=1) is repaired on re-run rather than left stale."""
     rid = one("SELECT id FROM modx_site_content WHERE context_key=%s AND alias=%s AND parent=%s",
               (CTX_KEY, alias, parent))
+    uri = alias + EXT[content_type]
     if rid:
         cur.execute("UPDATE modx_site_content SET content=%s, cacheable=%s WHERE id=%s "
                     "AND (content<>%s OR cacheable<>%s)", (content, cacheable, rid, content, cacheable))
+        # A text or XML page's type decides its suffix, so its URI follows it (robots -> robots.txt when
+        # the context becomes searchable), and it has no template. HTML pages are left as they are.
+        if content_type != CT_HTML:
+          cur.execute("UPDATE modx_site_content SET content_type=%s, template=%s, uri=%s WHERE id=%s "
+                      "AND (content_type<>%s OR template<>%s OR uri<>%s)",
+                      (content_type, template, uri, rid, content_type, template, uri))
         return rid
     cur.execute("""INSERT INTO modx_site_content
         (type,pagetitle,longtitle,menutitle,description,alias,template,context_key,parent,
@@ -187,8 +218,9 @@ def ensure_doc(alias, pagetitle, template, parent, published, menuindex, cacheab
         (pagetitle, pagetitle, pagetitle, alias, template, CTX_KEY, parent,
          published, menuindex, cacheable, int(time.time()), int(time.time()), content))
     new_id = cur.lastrowid
-    # uri: flat (use_alias_path=0) — alias only, no parent path. A NULL uri is unroutable.
-    cur.execute("UPDATE modx_site_content SET uri=%s WHERE id=%s", (alias, new_id))
+    # uri: flat (use_alias_path=0) — alias only, no parent path, plus the type's suffix. A NULL uri
+    # is unroutable.
+    cur.execute("UPDATE modx_site_content SET uri=%s, content_type=%s WHERE id=%s", (uri, content_type, new_id))
     print(f"  created support page: {alias} (id={new_id})")
     return new_id
 
@@ -196,7 +228,13 @@ sup_id = ensure_doc('support', 'Support', TMPL_BLANK, 0, 0, 2000)
 sup = {'support': sup_id}
 for alias, title, tmpl, cache, body in SUPPORT_PAGES:
     sup[alias] = ensure_doc(alias, title, tmpl, sup_id, 1, 0, cache, body)
-print(f"  support folder ready: {CTX_KEY} (support id={sup_id}, {len(SUPPORT_PAGES)} pages)")
+if SEARCHABLE:
+    sup['robots'] = ensure_doc('robots', 'Robots', 0, sup_id, 1, 0, 1,
+                               'User-agent: *\nAllow: /\nSitemap: [[++site_url]]sitemap.xml\n', CT_TEXT)
+    sup['sitemap'] = ensure_doc('sitemap', 'Sitemap', 0, sup_id, 1, 0, 1,
+                                '[[!pdoSitemap? &cache=`0`]]', CT_XML)
+    print(f"  searchable: robots.txt allows crawling and names sitemap.xml (ids {sup['robots']}, {sup['sitemap']})")
+print(f"  support folder ready: {CTX_KEY} (support id={sup_id}, {len(sup) - 1} pages)")
 
 # 3) context settings (mirror an existing context's required keys)
 #

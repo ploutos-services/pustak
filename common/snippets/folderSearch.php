@@ -18,7 +18,7 @@
  *
  * SimpleSearch is untouched: this is the other tool, the one that answers a question. Config: the
  * system setting `modxsearch.ask_url` (the service's /v1/ask, reached on the same machine). Empty:
- * no box at all.
+ * no box at all. A site open to everyone (no protected_page) has no box either.
  *
  * Must be called uncached ([[!folderSearch]]): it reads the query string and the session.
  */
@@ -42,6 +42,13 @@ $res    = $modx->resource;
 $here   = $modx->makeUrl($res->get('id'), '', '', 'full');
 $words  = isset($_GET['ask']) && is_string($_GET['ask']) ? trim($_GET['ask']) : '';
 $ctxKey = $modx->context ? (string) $modx->context->get('key') : '';
+
+// AN OPEN SITE HAS NO BOX. The service is asked as the reader, and a site open to everyone has readers
+// who never sign in: there the box could only answer "sign in". A protected context is the one that
+// names its protected_page (setup/11-add-context.py writes it for those and for no other).
+if ((int) $modx->getOption('protected_page', null, 0) === 0) {
+    return '';
+}
 
 // The same form, and the same "asking…" note and single press, as the Feeds page's search:
 // class feed-search is what Bootstrap.5.Javascript's submit handler looks for.

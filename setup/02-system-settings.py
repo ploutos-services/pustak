@@ -88,6 +88,8 @@ if ERROR_LOG_FILEPATH:
     print(f"error log: {ERROR_LOG_FILEPATH}error.log (from MODX_ROOT)")
 else:
     print('error log: MODX_ROOT is unset, so error_log_filepath is left as it stands on this ground')
+print('error log: a stream — estate_log_target=error_log, PHP error_log() through plugin errorLogStream; '
+      'the file above only when the plugin has not run')
 print(f"estate bar: weather={ESTATE_WEATHER_URL} (from the CDN address)")
 print(f"estate bar: colour={ESTATE_ENV_COLOR or 'NOT SET — the bar falls back to the stylesheet'}"
       f" ({'environment' if ESTATE_ENV_COLOR else 'unset'})")
@@ -139,7 +141,12 @@ else:
 RETIRED = ('debug', 'error_reporting', 'sso.allowed_emails', 'sso.allowed_domains',
            # a second copy of the corporate context's own address; kuber.js reads the
            # context's site_url through contextBase, named by the estate's corp.context.
-           'corp.base_url')
+           'corp.base_url',
+           # the RS256 key MODx once signed kuber assertions with. Nothing reads it now (the
+           # snippets that call kuber send the door's exchanged token, and their suites assert
+           # the key is unused), and its value sits in an older repository's history, so it is
+           # deleted rather than rotated.
+           'kuber.jwt_private_key')
 
 settings = [
     # key, value, xtype, area
@@ -149,6 +156,12 @@ settings = [
     ('estate_app_name',     ESTATE_APP_NAME,      'textfield',      'site'),
 ] + ([('estate_env',        ESTATE_ENV,           'textfield',      'site')] if ESTATE_ENV else []) + (
     [('error_log_filepath', ERROR_LOG_FILEPATH,   'textfield',      'system')] if ERROR_LOG_FILEPATH else []) + [
+    # MODX's log is a STREAM on every ground (twelve-factor's eleventh factor): plugin
+    # errorLogStream reads this row and hands MODX common/lib/ErrorLogRegister, which writes each line
+    # to PHP's error_log() — the container's standard error on staging and production, the pool's log
+    # on a bench. MODX's own `log_target` stays FILE as the fallback (ErrorLogRegister.php says why),
+    # so error_log_filepath above is where a line goes only when the plugin has not run.
+    ('estate_log_target',   'error_log',          'textfield',      'system'),
     ('friendly_urls',       '1',                  'combo-boolean',  'friendly_urls'),
     ('friendly_urls_strict','1',                  'combo-boolean',  'friendly_urls'),
     # use_alias_path=0 -> flat URLs (alias only, no parent path), matching the old sites

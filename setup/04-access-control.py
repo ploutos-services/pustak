@@ -95,6 +95,8 @@ from access_model import (CONTEXTS, GROUPS, PROTECTED, OLD_NAMES,
 # The full context declaration, for the one thing the access POLICY does not own: which page a
 # member lands on. access_model re-exports the protected KEYS; the home is per-context estate.
 from estate import CONTEXTS as CONTEXT_SPEC
+from estate import USERS as ESTATE_USERS
+from declared_users import create_declared_users
 from domains import db_config
 
 # ---------------------------------------------------------------------------------------------
@@ -138,6 +140,10 @@ def _refuse_if_this_would_empty_a_populated_estate(conn, declared_contexts):
 
 
 DB = db_config()
+# A refusal below ends the pass before its commit (the last line of the database work). On InnoDB the
+# pass's earlier writes go with it; files it wrote stay (design claude-shared library-innodb, part 5).
+ROLLED_BACK = (' — nothing this pass wrote to the database is kept (its transaction is not committed); '
+               'files it wrote stay')
 
 conn = pymysql.connect(**DB); cur = conn.cursor()
 
@@ -271,6 +277,10 @@ for gname, (_, unames) in GROUPS.items():
 # nobody holding a key, reported as a warning in a wall of output. The usual cause is that MODX's
 # own installer created the manager account under a different name, so the message names the one
 # file that decides it. Nothing has been committed at this point, so exiting here changes nothing.
+# A user the estate file DECLARES (its `users`) is created here first, as setup/01 would, so a user
+# added to the estate reaches a ground by this pass (declared_users.py). What is left missing is a
+# name no `users` row declares — the admin account under another name — and that is still refused.
+create_declared_users(cur, ESTATE_USERS, only=set(managed))
 _missing = sorted(u for u in managed if not one("SELECT id FROM modx_users WHERE username=%s", (u,)))
 if _missing:
     raise SystemExit(
@@ -336,7 +346,7 @@ def live_home(ctx):
                 f"in the context.\n"
                 f"    Refusing rather than falling back to whatever the settings happen to say — a "
                 f"declared home that silently does not resolve is the state this declaration exists "
-                f"to end.")
+                f"to end." + ROLLED_BACK)
         for key in ('protected_page', 'nav_root_id'):
             cur.execute("SELECT 1 FROM modx_context_setting WHERE context_key=%s AND `key`=%s", (ctx, key))
             if cur.fetchone():
@@ -382,7 +392,7 @@ def converge_logo(ctx):
         return
     if not logo.startswith('https://'):
         raise SystemExit(f"04: {ctx} declares logo='{logo}' — refusing: a sign-in page loads it, "
-                         f"so it must be an absolute https URL")
+                         f"so it must be an absolute https URL" + ROLLED_BACK)
     if have is None:
         cur.execute("INSERT INTO modx_context_setting (context_key,`key`,value,xtype) "
                     "VALUES (%s,'site_logo',%s,'textfield')", (ctx, logo))
@@ -435,7 +445,7 @@ for ctx in CONTEXTS:
         if not support:
             raise SystemExit(f'{ctx}: no top-level `{SUPPORT_ALIAS}` container — refusing to '
                              f'protect pages, because the login and unauthorized pages would be '
-                             f'protected too and nobody could sign in.')
+                             f'protected too and nobody could sign in.' + ROLLED_BACK)
         # THE SECOND EXEMPTION, and it is named row by row rather than counted. A
         # machine door is a page whose own CODE is the door; protecting it answers the estate's
         # own monitor a 302 to the sign-in page and the element never runs. The set comes from

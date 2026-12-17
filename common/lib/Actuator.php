@@ -21,10 +21,6 @@
  * and just as wrong. For the `web` role every value key in the handed set is a MODX SYSTEM
  * SETTING, and that is where they must be read from.
  *
- * `WHOAMI` is the exception and it is not an env var either: it is `core/config/application.php`.
- * The handed set spells the key `WHOAMI` because that is the estate's name for the
- * fact; where MODx reads it from is this file's business.
- *
  * THE HANDED SET IS ATOM-GRAIN, NOT ROLE-GRAIN (this file's consequence): it does
  * not carry the manifest's `required_by`, so entries the tooling role reads from env (mounts,
  * binaries, db credentials) appear here too. This role cannot execute their probes — file-exists,
@@ -60,8 +56,6 @@
 declare(strict_types=1);
 
 namespace Pustak\Modx;
-
-require_once __DIR__ . '/Application.php';
 
 final class Actuator
 {
@@ -219,17 +213,13 @@ final class Actuator
     }
 
     /**
-     * The `web` role's reader: MODx system settings, plus the one key that is not one.
+     * The `web` role's reader: MODx system settings, every key of them.
      *
      * @param callable $setting fn(string $key): ?string — a system-settings lookup.
      */
-    public static function webReader(callable $setting, ?string $corePath = null): callable
+    public static function webReader(callable $setting): callable
     {
-        return static function (string $key) use ($setting, $corePath): ?string {
-            // Not a setting and not an environment variable: the rendered file.
-            if ($key === 'WHOAMI') {
-                return Application::whoami($corePath);
-            }
+        return static function (string $key) use ($setting): ?string {
             return $setting($key);
         };
     }

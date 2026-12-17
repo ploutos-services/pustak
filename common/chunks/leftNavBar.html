@@ -1,10 +1,5 @@
 <aside class="modx-leftnav">
     <nav>
-        <div>
-            <button id="showAll" class="btn btn-success me-2 w-100" style="display:none;" title="keyboard: e">Show All (e)</button>
-            <button id="hideAll" class="btn btn-danger w-100" style="display:none;" title="keyboard: e">Hide All (e)</button>
-        </div>
-
         [[pdoNeighbors?
             &loop=`1`
             &limit=`1`
@@ -31,6 +26,7 @@
             `
             ]]
         </ul>
+        <button id="sectionsToggle" type="button" class="btn btn-sm btn-outline-secondary w-100 text-start mt-2" style="display:none;" title="Open or close every section on this page (key: e)"><i class="bi bi-arrows-expand"></i> <span>Open all</span></button>
         <ul class="list-unstyled fw-normal small bg-success" style="--bs-bg-opacity: .5;">
             [[!jumpNav]]
         </ul>

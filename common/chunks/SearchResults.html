@@ -4,9 +4,13 @@
     <span class="simplesearch-result-pages">[[%simplesearch.result_pages? &namespace=`simplesearch` &topic=`default`]]</span>[[+paging]]
 </div>
 
-<div class="simplesearch-results-list">
+<!-- The results are drawn as the folder pages' list is: one row per page, the Page cell is the link. -->
+<div class="simplesearch-results-list estate-table-box estate-fit"><div class="estate-table-scroll"><table class="estate-table estate-fit">
+    <thead><tr><th>#</th><th>Id</th><th>Page</th><th>Title</th><th>Summary</th></tr></thead>
+    <tbody>
     [[+results]]
-</div>
+    </tbody>
+</table></div></div>
 
 <div class="simplesearch-paging">
     <span class="simplesearch-result-pages">[[%simplesearch.result_pages? &namespace=`simplesearch` &topic=`default`]]</span>

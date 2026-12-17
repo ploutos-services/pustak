@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Import chunks, snippets, and templates from files into MODx."""
+"""Import chunks, snippets, templates and plugins (with their declared events) from files into MODx."""
 
 import pymysql
 import os
@@ -53,6 +53,55 @@ for subdir, table, name_col, content_col in ITEMS:
                 (name, content)
             )
             print(f'  inserted: {subdir}/{name}')
+
+# PLUGINS, THE FOURTH KIND. deploy-local ran this file for elements and it read three
+# directories, so a plugin reached a bench only by a restore of production's rows — a plugin new in the
+# tree never reached a bench built from nothing. Same rule as the deploy verb's (apply-modx-elements.sh): a
+# plugin is its code row AND its event rows, declared in the `<name>.events` sidecar beside it; every
+# declared event is bound (priority 0 when new), and a binding the sidecar does not declare is named and
+# left alone, because removing a live binding is a decision, not a deploy.
+PLUGINS = os.path.join(REPO, 'common/plugins')
+for filename in sorted(os.listdir(PLUGINS)) if os.path.isdir(PLUGINS) else []:
+    filepath = os.path.join(PLUGINS, filename)
+    if filename.endswith('.events') or not os.path.isfile(filepath):
+        continue
+    name = element_name(filename)
+    side = filepath + '.events'
+    if not os.path.isfile(side):
+        sys.exit(f'REFUSING: common/plugins/{filename} has no {filename}.events sidecar, so nothing says when it '
+                 'fires. Nothing after the elements above was applied.')
+    events = []
+    for line in open(side, encoding='utf-8'):
+        ev = line.split('#', 1)[0].strip()
+        if not ev:
+            continue
+        if not re.fullmatch(r'[A-Za-z0-9_]+', ev):
+            sys.exit(f'REFUSING: {filename}.events carries {ev!r}, not an event name.')
+        events.append(ev)
+    with open(filepath, 'r', encoding='utf-8') as f:
+        content = f.read()
+    if content.endswith('\n'):
+        content = content[:-1]   # as apply-modx-elements.sh, which strips one trailing newline
+    cur.execute('SELECT id FROM modx_site_plugins WHERE name = %s', (name,))
+    row = cur.fetchone()
+    if row:
+        pid = row[0]
+        cur.execute('UPDATE modx_site_plugins SET plugincode = %s WHERE id = %s', (content, pid))
+        print(f'  updated: common/plugins/{name}')
+    else:
+        cur.execute('INSERT INTO modx_site_plugins (name, plugincode) VALUES (%s, %s)', (name, content))
+        pid = cur.lastrowid
+        print(f'  inserted: common/plugins/{name}')
+    for ev in events:
+        cur.execute('SELECT COUNT(*) FROM modx_site_plugin_events WHERE pluginid = %s AND event = %s', (pid, ev))
+        if cur.fetchone()[0] == 0:
+            cur.execute('INSERT INTO modx_site_plugin_events (pluginid, event, priority, propertyset) '
+                        'VALUES (%s, %s, 0, 0)', (pid, ev))
+            print(f'    bound {name} -> {ev} (new)')
+    cur.execute('SELECT event FROM modx_site_plugin_events WHERE pluginid = %s', (pid,))
+    extra = sorted(r[0] for r in cur.fetchall() if r[0] not in events)
+    if extra:
+        print(f'    NOTE: {name} is also bound to {extra}, which {name}.events does not declare — left in place')
 
 conn.commit()
 cur.close()
