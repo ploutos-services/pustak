@@ -1,6 +1,6 @@
 # Installing from nothing
 
-Stock MODX 3.2.4-pl from modx.com, then this repository's scripts and elements, and nothing else.
+Stock MODX 3.2.5-pl from modx.com, then this repository's scripts and elements, and nothing else.
 The one file you write is the **estate file** — who your sites serve and on which names. Everything
 under `setup/`, `common/` and `tools/` is the software and is not edited.
 
@@ -21,9 +21,9 @@ from the `X-Tenant` request header — set by your web server — and answers a 
 
 ## Before you start
 
-- **The right zip.** `https://modx.com/download/direct/modx-3.2.4-pl.zip` installs: it has
+- **The right zip.** `https://modx.com/download/direct/modx-3.2.5-pl.zip` installs: it has
   `index.php`, `manager/`, `connectors/`. The `-advanced` zip is for upgrades only and cannot install.
-- **What MODX 3.2.4 itself needs** (PHP with pdo_mysql, MariaDB or MySQL), plus Python 3 with
+- **What MODX 3.2.5 itself needs** (PHP with pdo_mysql, MariaDB or MySQL), plus Python 3 with
   `pymysql`, and `envsubst`.
 - **An empty database** (utf8mb4) and an account that can create tables in it.
 - **The estate file.** Copy `setup/estate.example.json` somewhere outside this repository and edit
@@ -46,7 +46,7 @@ Set these once, in the shell you run everything from:
 **1. Unpack and install MODX.** The installer reads `setup/config.xml` inside the docroot; this
 repository's `setup/config.xml` is a template whose values come from the environment:
 
-    unzip modx-3.2.4-pl.zip && mv modx-3.2.4-pl "$MODX_ROOT"
+    unzip modx-3.2.5-pl.zip && mv modx-3.2.5-pl "$MODX_ROOT"
     sudo chgrp -R www-data "$MODX_ROOT" && chmod -R g+w "$MODX_ROOT"   # if the web server is another user
     export MODX_HTTP_HOST=localhost MODX_ADMIN_USER=… MODX_ADMIN_PASS=… MODX_ADMIN_EMAIL=…
     envsubst < setup/config.xml > "$MODX_ROOT/setup/config.xml"
@@ -148,7 +148,7 @@ Each exits **before anything is committed**, so a refusal leaves the database as
 | `admin_username` (or any declared user) is not in the database | `04` refuses, and names the estate file's `admin_username` and `setup/config.xml` `cmsadmin` |
 | no context has a host yet | `02` refuses — it cannot tell which environment it is writing for |
 
-## Also true of stock MODX 3.2.4, not of us
+## Also true of stock MODX 3.2.5, not of us
 
 `photo_profile_source` fails to install on a strict-mode MariaDB — the transport declares it with
 `value: null` against a `NOT NULL` column — while `cli-install.php` prints *"Thank you for installing

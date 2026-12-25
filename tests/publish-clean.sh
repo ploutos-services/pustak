@@ -28,6 +28,19 @@ check "$([ $rc = 0 ] && echo 1 || echo 0)" "the published tree is clean" \
       "$(printf '%s\n' "$out" | grep -v '^publish-tree:' | head -20)
 $(printf '%s\n' "$out" | tail -1)"
 
+# The published service.json pins what this repository runs. It once stayed two releases behind, and
+# setup/install-extras.php then refused every new installation.
+behind=$(python3 - service.json service.public.json <<'PY'
+import json, sys
+ours, public = ({s["component"]: s for s in json.load(open(p))["ships"]} for p in sys.argv[1:])
+for name in ("modx-cms", "pdoTools", "SimpleSearch"):
+    a, b = ours[name], public.get(name, {})
+    if (a["version"], True) != (b.get("version"), b.get("pinned")):
+        print(f"{name}: we run {a['version']}, the published file says {b.get('version')}, pinned {b.get('pinned')}")
+PY
+) || behind="service.json or service.public.json could not be read"
+check "$([ -z "$behind" ] && echo 1 || echo 0)" "the published file pins the versions we run" "$behind"
+
 # Control: the same gate over a copy carrying one planted reference must refuse it.
 if [ -d "$T/tree" ]; then
   cp -r "$T/tree" "$T/planted"; rm -rf "$T/planted/.git"

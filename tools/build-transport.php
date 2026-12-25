@@ -208,4 +208,4 @@ $zip = $out . PKG . "-$version.transport.zip";
 if (!is_file($zip)) $fail("packed, but $zip is not there", 1);
 printf("build-transport: %s (%d chunks, %d snippets, %d plugins, %d templates, %d template variables, lib %d files)%s\n", $zip,
     $counts['chunks'], $counts['snippets'], $counts['plugins'], $counts['templates'], $counts['tvs'],
-    count(glob("$source/common/lib/*")), isset($attributes['license']) ? '' : ' — NO LICENSE in the source tree');
+    iterator_count(new RecursiveIteratorIterator(new RecursiveDirectoryIterator("$source/common/lib", FilesystemIterator::SKIP_DOTS))), isset($attributes['license']) ? '' : ' — NO LICENSE in the source tree');

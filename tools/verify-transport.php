@@ -93,9 +93,10 @@ foreach ($decl as $tv => $d) {
     $o = $modx->getObject(modTemplateVar::class, ['name' => $tv]);
     $check($o !== null && $o->get('type') === ($d['type'] ?? 'text'), "template variable $tv is installed as {$d['type']}");
 }
-foreach (glob("$source/common/lib/*") as $f) {
-    $at = MODX_CORE_PATH . 'components/pustak/lib/' . basename($f);
-    $check(is_file($at) && file_get_contents($at) === file_get_contents($f), 'lib/' . basename($f) . ' is at core/components/pustak/lib/');
+foreach (new RecursiveIteratorIterator(new RecursiveDirectoryIterator("$source/common/lib", FilesystemIterator::SKIP_DOTS)) as $f) {
+    $rel = substr((string) $f, strlen("$source/common/lib/"));   // the library has folders of its own
+    $at = MODX_CORE_PATH . "components/pustak/lib/$rel";
+    $check(is_file($at) && file_get_contents($at) === file_get_contents((string) $f), "lib/$rel is at core/components/pustak/lib/");
 }
 // Each chunk through MODx's own parser: a chunk or snippet the package does not carry stays a tag.
 // Placeholders ([[+id]]) and fields ([[*pagetitle]]) stay too, rightly — no resource is being

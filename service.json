@@ -85,24 +85,27 @@
   "ships": [
     {
       "component": "modx-cms",
-      "version": "3.2.4-pl",
-      "source_url": "https://modx.com/download/direct/modx-3.2.4-pl.zip"
+      "version": "3.2.5-pl",
+      "pinned": true,
+      "source_url": "https://modx.com/download/direct/modx-3.2.5-pl.zip"
     },
     {
       "component": "pdoTools",
-      "version": "3.0.3-pl2",
+      "version": "3.1.1-pl",
+      "pinned": true,
       "source_url": "https://modx.com/extras/package/pdotools"
     },
     {
       "component": "SimpleSearch",
       "version": "3.1.0-pl",
+      "pinned": true,
       "source_url": "https://modx.com/extras/package/simplesearch"
     }
   ],
   "addition": {
     "reviewed_against": {
       "component": "modx-cms",
-      "version": "3.2.4-pl"
+      "version": "3.2.5-pl"
     }
   }
 }
