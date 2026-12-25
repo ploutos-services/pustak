@@ -1,0 +1,12 @@
+# The tables of this application's database that hold a person's details or a credential, one to a line: table, what it holds.
+# Read by the database's audit log, which records each read or change of them. Without the installation's table prefix.
+# busy: MODX reads or writes it on nearly every request, so its lines are many.
+users             the account names and password hashes
+user_attributes   names, addresses, telephone numbers, dates of birth
+user_settings     one person's own settings, which may hold a credential
+user_messages     messages between people
+active_users      who is signed in to the manager, from which address (busy)
+session           the signed-in sessions; a row is a credential (busy)
+register_messages one-time links and codes until they are used
+system_settings   the sign-in client's and the storage's secrets, among ordinary settings
+context_setting   the same, for one site

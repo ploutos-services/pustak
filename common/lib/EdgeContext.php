@@ -75,6 +75,12 @@ function edge_context_refuse(): void
 // suite found it on the first run (2026-09-15): four suites got this 404 page back from their own
 // harness, and so would production's converge have.
 if (isset($modx) && $modx instanceof \MODX\Revolution\modX) {
+    // The request's ID goes on the answer first, so the 404 below has it too. is_file(): a deploy copies this folder a
+    // file at a time, and a request that arrives between the two files is served without an ID.
+    if (is_file(__DIR__ . '/Trace.php')) {
+        require_once __DIR__ . '/Trace.php';
+        \Pustak\Modx\Trace::start();
+    }
     $edgeKey = edge_context_key($_SERVER, static function (string $key) use ($modx): bool {
         return $modx->getCount(\MODX\Revolution\modContext::class, ['key' => $key]) === 1;
     });

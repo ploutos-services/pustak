@@ -88,12 +88,14 @@ check_codes() {
     fail "$file is missing — this check cannot say anything about it"; return
   fi
   local body; body="$(strip "$file")"
-  if ! printf '%s' "$body" | grep -qE '\$modx->log|LOG_LEVEL'; then
+  # A here-string, not a pipe: under pipefail, `grep -q` leaving at its first match can kill the writer, and a code that
+  # is there then counts as missing (it refused a production deploy on 2026-12-23).
+  if ! grep -qE '\$modx->log|LOG_LEVEL' <<<"$body"; then
     fail "$(basename "$file") shows failures and writes nothing to the log"; return
   fi
   local missing=""
   for code in "$@"; do
-    printf '%s' "$body" | grep -q "$code" || missing="$missing $code"
+    grep -q "$code" <<<"$body" || missing="$missing $code"
   done
   if [ -n "$missing" ]; then
     fail "$(basename "$file") no longer carries:$missing" \

@@ -17,4 +17,7 @@
 
 require_once rtrim(MODX_CORE_PATH, '/') . '/components/pustak/lib/ErrorLogRegister.php';
 \Pustak\Modx\ErrorLogRegister::attach($modx);
+// The manager and the connectors get their request's ID here; a site's page has it already (Trace.php).
+require_once rtrim(MODX_CORE_PATH, '/') . '/components/pustak/lib/Trace.php';
+\Pustak\Modx\Trace::start();
 return;

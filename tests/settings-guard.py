@@ -80,7 +80,8 @@ class Sqlite:
 
     def __init__(self):
         import sqlite3
-        self._path = tempfile.mktemp(suffix=".settings-guard-drill.sqlite")
+        fd, self._path = tempfile.mkstemp(suffix=".settings-guard-drill.sqlite")
+        os.close(fd)   # created by us, mode 0600: nobody can plant a file at this name first
         self._mod = sqlite3
         self._mk()
 

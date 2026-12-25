@@ -216,6 +216,8 @@ $check("...of the reader's access token", ($asked['subject_token'] ?? '') === 't
     && ($asked['subject_token_type'] ?? '') === 'urn:ietf:params:oauth:token-type:access_token');
 $check('...for audience kuber, scope audience-kuber (the &auth name)',
     ($asked['audience'] ?? '') === 'kuber' && in_array('audience-kuber', explode(' ', $asked['scope'] ?? ''), true));
+$check("...and the person's roles at kuber, scope given-kuber",
+    in_array('given-kuber', explode(' ', $asked['scope'] ?? ''), true), 'scope: ' . ($asked['scope'] ?? ''));
 // Without openid in the exchange's scope the door drops openid from this client's session, and every
 // later refresh comes back with no id_token, so ssoRenew ends the reader's session.
 $check("...keeping the sign-in's scope, so the session still renews",
@@ -226,6 +228,9 @@ $m = $fresh();
 $out = $run($m, ['url' => "$BASE/t1b", 'rows' => 'rows', 'auth' => 'roster']);
 $check('another &auth name exchanges for that audience', $requests('/t1b') === ['Bearer exchanged-for-roster'],
     var_export($requests('/t1b'), true));
+$other = json_decode($requests('/token')[1] ?? '{}', true) ?: [];
+$check('...and asks no given- scope, which the door would refuse',
+    ($other['audience'] ?? '') === 'roster' && !str_contains($other['scope'] ?? '', 'given-'), var_export($other, true));
 
 // --- 2. no identity => blank, and NOTHING is asked of kuber -----------------------------------
 $m = $fresh();

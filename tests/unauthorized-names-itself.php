@@ -87,6 +87,16 @@ if (!is_file($SNIPPET)) {
 }
 $CODE = file_get_contents($SNIPPET);
 
+// The snippet loads its class from the docroot's class library; here that is this checkout's.
+$core = sys_get_temp_dir() . '/unauthorized-core-' . getmypid() . '/';
+mkdir($core . 'components/pustak', 0700, true);
+symlink(dirname(__DIR__) . '/common/lib', $core . 'components/pustak/lib');
+define('MODX_CORE_PATH', $core);
+register_shutdown_function(static function () use ($core): void {
+    unlink($core . 'components/pustak/lib');
+    foreach (['components/pustak', 'components', ''] as $d) { rmdir($core . $d); }
+});
+
 /** Run the snippet body with $modx bound, exactly as MODx evaluates it, and return its output. */
 function run(FakeModx $modx, string $uri, string $code): string {
     $_SERVER['REQUEST_URI'] = $uri;
@@ -134,6 +144,7 @@ check($m->redirects === [], 'signed in: NOT redirected — a redirect here is th
       json_encode($m->redirects));
 check(strpos($out, 'reader@example.com') !== false, 'signed in: the account is named on screen');
 check(strpos($out, 'ACC-01') !== false, 'signed in: the screen carries the reference code');
+check(str_contains($out, 'Request ' . \Pustak\Modx\Trace::id() . '<'), 'signed in: and the ID of this request');
 check(count($m->logs) === 1 && strpos($m->logs[0], 'ACC-01') !== false,
       'signed in: the SAME code is in the log', json_encode($m->logs));
 check(count($m->logs) === 1 && strpos($m->logs[0], '/family/bank') !== false,

@@ -274,8 +274,11 @@ document.addEventListener('submit', function (e) {
   function open(cell, newTab) {
     var url = cell.getAttribute('data-content-url');
     if (!url) return;
-    var away = false;
-    try { away = new URL(url, window.location.href).host !== window.location.host; } catch (e) {}
+    var away = false, u;
+    try { u = new URL(url, window.location.href); } catch (e) { return; }
+    // Only a web address opens: a javascript: or data: value in the attribute is never run.
+    if (u.protocol !== 'http:' && u.protocol !== 'https:') return;
+    url = u.href; away = u.host !== window.location.host;
     if (newTab) window.open(url, '_blank');
     else if (away) window.open(url, 'external');
     else window.location.href = url;

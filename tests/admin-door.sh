@@ -247,8 +247,9 @@ check "$([ "$(after "$tmp/pwoff.jar")" = in ] && echo 1 || echo 0)" "  control: 
 CK=$(sed -n 's/^[Ss]et-[Cc]ookie: \([^=]*\)=.*/\1/p' "$tmp/off.head" | head -1)
 [ -n "$CK" ] || { echo "REFUSING TO RUN: an anonymous manager visit set no session cookie." >&2; exit 2; }
 S=$(newid); sessions+=("$S")
+MT=$(session_tokens mgr "$A") || { echo "REFUSING TO RUN: no session token for user $A." >&2; exit 2; }
 q "REPLACE INTO modx_session (id, access, data) VALUES ('$S', UNIX_TIMESTAMP(),
-     'modx.user.contextTokens|a:1:{s:3:\"mgr\";i:$A;}');"
+     '$(printf 'modx.user.contextTokens|a:1:{s:3:"mgr";i:%d;}%s' "$A" "$MT" | sed "s/'/''/g")');"
 "${C[@]}" -o /dev/null -b "$CK=$S" "$MGR"
 check "$(has "$(row "$S")" 'modx.mgr.user.config|')" "  control: a mgr session the plugin did not open is served" "$(row "$S" | cut -c1-160)"
 

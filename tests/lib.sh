@@ -164,6 +164,22 @@ fi
 modx_php()  { ${MODX_PHP_RUN:-php} "$@"; }
 local_php() { php "$@"; }
 
+# A SESSION WRITTEN BY HAND MUST CARRY MODx's SESSION TOKEN (MODX 3.2.5). From 3.2.5 MODx binds
+# each signed-in context of a session to the user's password hash, by modUser::getSessionToken(), which is
+# hash_hmac('sha256', 'modx.session', "<password hash>|<salt>|<id>"), stored under
+# modx.user.sessionTokens[<ctx>], and a context whose token is missing or wrong is signed out
+# (modUser::isSessionTokenValid). A real sign-in gets it from addSessionContext(); a suite that mints a
+# modx_session row adds it with session_tokens. On 3.2.4 the key is unread, so the row works on both.
+# The password hash goes from the database straight into PHP on stdin; it is never printed.
+session_token() {   # session_token <user id>
+  q "SELECT CONCAT(password,'|',IFNULL(salt,''),'|',id) FROM modx_users WHERE id=$1;" | tr -d '\n' \
+    | local_php -r '$k = stream_get_contents(STDIN); if ($k === "") exit(1); echo hash_hmac("sha256", "modx.session", $k);'
+}
+session_tokens() {   # session_tokens <ctx> <user id> — the serialized session entry for one context
+  local t; t=$(session_token "$2") || return 1
+  printf 'modx.user.sessionTokens|a:1:{s:%d:"%s";s:%d:"%s";}' "${#1}" "$1" "${#t}" "$t"
+}
+
 # --- the install directory, and the one name it has ---------------------------------------------
 # infra's ask named this MODX_INSTALL_DIR. It is MODX_ROOT: that variable already exists, is already
 # declared in service.json as `path:modx/docroot`, and is already what jump-nav.php, 11-add-context
@@ -208,8 +224,8 @@ drill_tls_load() {   # 0 when the drill's certificate and key are in hand; a ref
     [ -r "${MODX_DRILL_CERT:-}" ] && [ -r "${MODX_DRILL_KEY:-}" ] \
       || { echo "drill certificate: MODX_DRILL_CERT and MODX_DRILL_KEY must both name readable files" >&2; return 1; }
     _drill_crt=$(cat "$MODX_DRILL_CERT"); _drill_key=$(cat "$MODX_DRILL_KEY")
-  elif command -v vault >/dev/null 2>&1; then
-    _drill_key=$(vault get "$drill_cert_item" | base64 -d) && _drill_crt=$(vault field "$drill_cert_item" certificate | base64 -d) \
+  elif command -v vw >/dev/null 2>&1; then
+    _drill_key=$(vw get "$drill_cert_item" | base64 -d) && _drill_crt=$(vw field "$drill_cert_item" certificate | base64 -d) \
       || { echo "drill certificate: the vault item '$drill_cert_item' could not be read" >&2; return 1; }
   else
     echo "drill certificate: no MODX_DRILL_CERT/MODX_DRILL_KEY and no vault on this ground" >&2; return 1
@@ -258,7 +274,7 @@ idp_sign_in() {
       echo "idp_sign_in: this ground renders passwords for MODX_DOOR_USER='${MODX_DOOR_USER:-}' and MODX_DOOR_OUTSIDER='${MODX_DOOR_OUTSIDER:-}', and this suite signs in as $who" >&2; return 1  # names the variables, carries no value; pragma: allowlist secret
     fi
   else
-    pw=$(vault get "Keycloak (non-production sign-in door) — $realm user $who") && [ -n "$pw" ] \
+    pw=$(vw get "Keycloak (non-production sign-in door) — $realm user $who") && [ -n "$pw" ] \
       || { echo "idp_sign_in: no password in the vault for $who in realm '$realm', and no rendered MODX_DOOR_*PASSWORD names it" >&2; return 1; }  # pragma: allowlist secret
   fi
   # The password goes on stdin, never in argv, where any process listing on the box would show it.
@@ -276,7 +292,7 @@ door_can_sign_in() {
       || { [ "$1" = "${MODX_DOOR_OUTSIDER:-}" ] && [ -n "${MODX_DOOR_OUTSIDER_PASSWORD:-}" ]; }  # pragma: allowlist secret (both lines)
     return
   fi
-  command -v vault >/dev/null
+  command -v vw >/dev/null
 }
 
 # --- the suites' own reader: a machine identity, never a person ---------------------------------
@@ -288,21 +304,28 @@ door_can_sign_in() {
 # MODX_DRILL_READER names another machine identity the door already knows, for a ground where this
 # one is not yet a door user. It must still be a machine identity, never a person.
 drill_address=${MODX_DRILL_READER:-modx-drill@example.test}
-drill_reader() {
-  local id
-  id=$(q "SELECT internalKey FROM modx_user_attributes WHERE email='$drill_address' LIMIT 1;")
+# drill_account <address> <member group> <full name> seats one machine identity: active, in that group, no password.
+drill_account() {
+  local address=$1 group=$2 name=$3 id
+  id=$(q "SELECT internalKey FROM modx_user_attributes WHERE email='$address' LIMIT 1;")
   if [ -z "$id" ]; then
     id=$(q "INSERT INTO modx_users (username, password, salt, active, sudo, createdon)
-              VALUES ('$drill_address', '', '', 1, 0, UNIX_TIMESTAMP());
+              VALUES ('$address', '', '', 1, 0, UNIX_TIMESTAMP());
             INSERT INTO modx_user_attributes (internalKey, fullname, email, address, comment)
-              VALUES (LAST_INSERT_ID(), 'MODx Drill', '$drill_address', '', '');
-            SELECT internalKey FROM modx_user_attributes WHERE email='$drill_address' LIMIT 1;")
+              VALUES (LAST_INSERT_ID(), '$name', '$address', '', '');
+            SELECT internalKey FROM modx_user_attributes WHERE email='$address' LIMIT 1;")
   fi
-  [ -n "$id" ] || { echo "drill_reader: could not create $drill_address on this ground" >&2; return 1; }
+  [ -n "$id" ] || { echo "drill_account: could not create $address on this ground" >&2; return 1; }
   q "UPDATE modx_users SET active=1 WHERE id=$id;
      INSERT INTO modx_member_groups (user_group, member, role, \`rank\`)
-       SELECT g.id, $id, 1, 0 FROM modx_membergroup_names g WHERE g.name='allContextMember'
+       SELECT g.id, $id, 1, 0 FROM modx_membergroup_names g WHERE g.name='$group'
        AND NOT EXISTS (SELECT 1 FROM modx_member_groups m WHERE m.user_group=g.id AND m.member=$id);"
+  [ "$(q "SELECT COUNT(*) FROM modx_member_groups m JOIN modx_membergroup_names g ON g.id=m.user_group
+          WHERE m.member=$id AND g.name='$group';")" = 1 ] \
+    || { echo "drill_account: $address is not in $group — does this ground have that group?" >&2; return 1; }
+}
+drill_reader() {
+  drill_account "$drill_address" allContextMember 'MODx Drill' || return 1
   printf '%s' "$drill_address"
 }
 

@@ -404,6 +404,7 @@ if ($rawJson === '' && $url !== '') {
                        . "exchange was refused) — nothing was requested from $url");
         }
         $authHeader = "Bearer $exchanged";
+        require_once rtrim(MODX_CORE_PATH, '/') . '/components/pustak/lib/Trace.php';
     }
 
     $timeout = $urlTimeout > 0 ? $urlTimeout : 3;
@@ -422,7 +423,8 @@ if ($rawJson === '' && $url !== '') {
             CURLOPT_USERAGENT      => 'tableRenderer/1.0 (+modx)',
         ];
         if ($authHeader !== '') {
-            $opts[CURLOPT_HTTPHEADER] = ['Authorization: ' . $authHeader];
+            // A reader's token goes only to a service of this installation, so the request's ID may go with it.
+            $opts[CURLOPT_HTTPHEADER] = ['Authorization: ' . $authHeader, \Pustak\Modx\Trace::header()];
         }
         curl_setopt_array($ch, $opts);
         $body   = curl_exec($ch);
@@ -438,7 +440,7 @@ if ($rawJson === '' && $url !== '') {
     } else {
         $headers = "User-Agent: tableRenderer/1.0 (+modx)\r\n";
         if ($authHeader !== '') {
-            $headers .= 'Authorization: ' . $authHeader . "\r\n";
+            $headers .= 'Authorization: ' . $authHeader . "\r\n" . \Pustak\Modx\Trace::header() . "\r\n";
         }
         $ctx  = stream_context_create(['http' => [
             'timeout'       => $timeout,
@@ -482,6 +484,11 @@ if (trim($rawJson) === '') {
 $data = json_decode(trim($rawJson), true);
 if ($data === null && json_last_error() !== JSON_ERROR_NONE) {
     return $fail('invalid JSON — ' . json_last_error_msg());
+}
+
+// ---- a MAP: a document of `places` and `lines` is drawn by networkMap, with no table ---------------------
+if ($columns === '' && is_array($data) && empty($data['columns']) && is_array($data['places'] ?? null) && is_array($data['lines'] ?? null)) {
+    return $modx->runSnippet('networkMap', ['json' => $rawJson]);
 }
 
 // ---- a SELF-DESCRIBING document: the layout travels with the data ---------------------------

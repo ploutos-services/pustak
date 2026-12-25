@@ -117,6 +117,7 @@ if ($forKhojo === '') {
 
 // ---- one request: the words, this folder's context, the answer as a feed ---------------------
 // An answer takes tens of seconds (the model reads the passages it was handed), so it waits 150.
+require_once rtrim(MODX_CORE_PATH, '/') . '/components/pustak/lib/Trace.php';
 $ch = curl_init($askUrl);
 curl_setopt_array($ch, [
     CURLOPT_RETURNTRANSFER => true,
@@ -128,7 +129,7 @@ curl_setopt_array($ch, [
     CURLOPT_FOLLOWLOCATION => false,   // a 302 elsewhere would carry the credential off-host
     // The reader's token and nothing else: MODx's own application badge is not this service's.
     CURLOPT_HTTPHEADER     => ['Content-Type: application/json', 'Accept: application/json',
-                               "Authorization: Bearer $forKhojo"],
+                               "Authorization: Bearer $forKhojo", \Pustak\Modx\Trace::header()],
 ]);
 $body = curl_exec($ch);
 $code = (int) curl_getinfo($ch, CURLINFO_HTTP_CODE);

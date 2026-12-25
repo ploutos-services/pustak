@@ -41,6 +41,9 @@
     <!-- THE PRINTED PAGE's corners a stylesheet cannot know: the tenant and title, the address, printed when
          and by whom (claude/shared/design/estate-print.md; its stylesheet is imported by titlebar.css). -->
     <script src="[[++estate_cdn_url]]/estate/print/estate-print.js" defer></script>
+    <!-- Every drawing (svg role="img") gets two buttons that save it as a PNG or an SVG file; its stylesheet is
+         imported by titlebar.css. -->
+    <script src="[[++estate_cdn_url]]/estate/save/estate-save.js" defer></script>
     <!-- THE ESTATE TABLE — one table style for Data, Kuber and Library, built the way the
          title bar is; the address, the fallback and the reasons are the same as above. A table
          wears it by its class names (estate-table and friends); Library adds no rule of its own

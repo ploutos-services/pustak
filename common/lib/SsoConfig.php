@@ -153,7 +153,12 @@ class SsoConfig
                 // exchange, refresh scope 'openid email profile' with an id_token; after one with scope
                 // 'audience-kuber', 'email profile' and no id_token, also when the refresh asks openid.
                 // With the sign-in's scope here, refresh is unchanged and aud is still the callee.
-                'scope'              => 'openid email profile audience-' . $audience,
+                // Kuber opens the tenant the door's role names, so its token also asks the person's
+                // roles there: scope given-kuber, which the door offers to each client that may ask for
+                // audience-kuber. A scope the door does not offer a client is refused, exchange and all, so
+                // it is asked for kuber alone.
+                'scope'              => 'openid email profile audience-' . $audience
+                                        . ($audience === 'kuber' ? ' given-kuber' : ''),
                 'client_id'          => $this->clientId,
                 'client_secret'      => $this->clientSecret,
             ]),

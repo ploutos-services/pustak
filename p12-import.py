@@ -122,8 +122,9 @@ def matcher(kind, name):
             rf"|\b(?:require|import)\(\s*['\"]{sub}['\"]\s*\)")                   # JS dynamic
     if kind == "door":
         return re.compile(re.escape(name))
-    # handle, binary, path, key: the name as a word (a path itself, as written)
-    lead = r"(?<![\w-])" if re.match(r"[\w-]", name) else ""
+    # handle, binary, path, key: the name as a word (a path itself, as written). A segment
+    # after "<word>\" is a namespace segment (xPDO's <namespace>\<dbtype>\), never an invocation.
+    lead = r"(?<![\w-])(?<!\w\\)" if re.match(r"[\w-]", name) else ""
     tail = r"(?![\w-])" if re.search(r"[\w-]$", name) else ""
     return re.compile(lead + n + tail)
 

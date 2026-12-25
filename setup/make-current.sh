@@ -184,7 +184,7 @@ PHP
 # these pages — a bench with 1,545 resources that answered 404 everywhere (devbox-nj, 2026-08-18).
 log "place common/lib -> core/components/pustak/lib"
 mkdir -p "$MODX_ROOT/core/components/pustak/lib"
-cp -p "$REPO"/common/lib/* "$MODX_ROOT/core/components/pustak/lib/"
+cp -pR "$REPO"/common/lib/. "$MODX_ROOT/core/components/pustak/lib/"
 log "write config.context.php (the EdgeContext require)"
 python3 "$REPO/setup/config-context.py" --write "$MODX_ROOT" \
   || die "config-context.py failed — without it every request falls back to the \`web\` context and

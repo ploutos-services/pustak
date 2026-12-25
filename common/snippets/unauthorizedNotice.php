@@ -64,6 +64,7 @@ $thisId   = ($modx->resource instanceof modResource) ? (int) $modx->resource->ge
 // other page you just updated"). The sso-unauthorized resources have template 0, so this output IS
 // the response; it carries its own head (Bootstrap.5.Head, as the sign-in page does) and names the
 // Library and the site above the message. Text in the text's own colour — no grey (his rule).
+require_once rtrim(MODX_CORE_PATH, '/') . '/components/pustak/lib/Trace.php';
 $refuse = function (string $ref, string $logMsg, string $headline, string $body) use ($modx) {
     $modx->log(modX::LOG_LEVEL_WARN, '[unauthorizedNotice] [' . $ref . '] ' . $logMsg);
     @http_response_code(403);
@@ -85,6 +86,7 @@ $refuse = function (string $ref, string $logMsg, string $headline, string $body)
          . '<p class="small mb-0 mt-4">If you believe this is wrong, contact the '
          . 'administrator and quote <strong>' . htmlspecialchars($ref, ENT_QUOTES, 'UTF-8')
          . '</strong>.</p>'
+         . '<p class="small mb-0 text-break">Request ' . \Pustak\Modx\Trace::id() . '</p>'
          . '</div></div></div></body></html>';
 };
 

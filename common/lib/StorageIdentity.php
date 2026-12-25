@@ -64,7 +64,13 @@ final class StorageIdentity
             // NO Authorization header on this path, deliberately. Presenting both would leave the
             // bearer path alive and untested: the door would accept the token, the certificate
             // could be wrong or expired, and nobody would find out until the token was withdrawn.
-            return [self::CERTIFICATE, [CURLOPT_SSLCERT => $cert, CURLOPT_SSLKEY => $key], null];
+            // With this request's ID on every call to storage (Trace.php; absent for the moment a deploy copies it).
+            $traced = [];
+            if (is_file(__DIR__ . '/Trace.php')) {
+                require_once __DIR__ . '/Trace.php';
+                $traced = [CURLOPT_HTTPHEADER => [Trace::header()]];
+            }
+            return [self::CERTIFICATE, [CURLOPT_SSLCERT => $cert, CURLOPT_SSLKEY => $key] + $traced, null];
         }
 
         // NO CERTIFICATE IS A REFUSAL NOW, not a fallback. It fails CLOSED: the caller says why

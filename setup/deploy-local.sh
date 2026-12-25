@@ -89,4 +89,11 @@ if [[ $DO_ELEMENTS = 1 ]]; then
   echo "deploy-local: class library $lib = common/lib @ $sw"
 fi
 php "$SCRATCH/modx/clear-cache.php"
+# WHICH COMMITS THE BENCH HOLDS, one record per docroot, for skunkworks' tools/dev-ground, which says when they are not
+# master's. Only a whole deploy is recorded: a half would claim what it did not apply.
+if [[ $DO_DOCS$DO_ELEMENTS = 11 ]]; then
+  mkdir -p "$HOME/.local/state/modx-bench"
+  echo "$(git -C "$REPO" rev-parse "$REF") $(git -C "$ESTATE" rev-parse "$EREF")" \
+    > "$HOME/.local/state/modx-bench/deployed$(readlink -f "$MODX_ROOT" | tr / -)"
+fi
 echo "deploy-local: DONE — bench at software $sw, estate $es"

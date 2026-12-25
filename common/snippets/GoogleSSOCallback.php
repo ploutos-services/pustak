@@ -56,6 +56,7 @@ $loginUrl = function () use ($modx) {
     return is_string($url) ? $url : '';
 };
 
+require_once rtrim(MODX_CORE_PATH, '/') . '/components/pustak/lib/Trace.php';
 $deny = function ($logMsg, $email, $headline, $detail) use ($modx, $loginUrl) {
     $modx->log(modX::LOG_LEVEL_WARN, '[GoogleSSOCallback] ' . $logMsg);
     @http_response_code(403);
@@ -84,6 +85,7 @@ $deny = function ($logMsg, $email, $headline, $detail) use ($modx, $loginUrl) {
          . $link
          . '<p class="text-muted">If you believe this address should have access, contact the '
          . 'administrator and quote the address above.</p>'
+         . '<p class="small text-break">Request ' . \Pustak\Modx\Trace::id() . '</p>'
          . '</div>';
 };
 
@@ -105,6 +107,7 @@ $fail = function ($logMsg, $ref = 'SSO-00') use ($modx, $loginUrl) {
          . '<p>Please try again. If it keeps happening, contact the administrator and quote '
          . '<strong>' . $r . '</strong>.</p>'
          . $link
+         . '<p class="small text-break">Request ' . \Pustak\Modx\Trace::id() . '</p>'
          . '</div>';
 };
 

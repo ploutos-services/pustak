@@ -42,19 +42,19 @@ ORIG=$T/original-content
 pids=()
 LINKED=''; UPNAME=''
 cleanup() {
-  for p in "${pids[@]}"; do kill "$p" 2>/dev/null; done
-  [ -n "$LINKED" ] && php "$REPO/tests/two-machines-files.php" "$A" unlink "$LINKED" >/dev/null
-  [ -n "$UPNAME" ] && php "$REPO/tests/two-machines-files.php" "$A" delete "$UPNAME" >/dev/null
-  [ -s "$ORIG" ] && php "$REPO/tests/two-machines-save.php" "$A" "$ID" "$ORIG" >/dev/null
+  for p in "${pids[@]}"; do stop "$p"; done
+  [ -n "$LINKED" ] && local_php "$REPO/tests/two-machines-files.php" "$A" unlink "$LINKED" >/dev/null
+  [ -n "$UPNAME" ] && local_php "$REPO/tests/two-machines-files.php" "$A" delete "$UPNAME" >/dev/null
+  [ -s "$ORIG" ] && local_php "$REPO/tests/two-machines-save.php" "$A" "$ID" "$ORIG" >/dev/null
   q "UPDATE modx_site_plugins SET disabled=0 WHERE id=$PLUGIN;"
   q "UPDATE modx_media_sources SET class_key='Pustak\\\\Modx\\\\Sources\\\\StorageMediaSource' WHERE id=$SID;"
-  php "$REPO/clear-cache.php" "$A" >/dev/null
+  local_php "$REPO/clear-cache.php" "$A" >/dev/null
   rm -rf "$T"
 }
 trap cleanup EXIT
 
 # the content as it is, read through MODx so the bytes are exact
-php -r 'define("MODX_API_MODE",true); require $argv[1]."/index.php"; $modx->initialize("mgr");
+local_php -r 'define("MODX_API_MODE",true); require $argv[1]."/index.php"; $modx->initialize("mgr");
         file_put_contents($argv[3], $modx->getObject(\MODX\Revolution\modResource::class,(int)$argv[2])->get("content"));' \
     "$A" "$ID" "$ORIG"
 [ -s "$ORIG" ] || { echo "REFUSING TO RUN: could not read resource $ID's content" >&2; exit 2; }
@@ -66,9 +66,12 @@ for f in config.core.php manager/config.core.php connectors/config.core.php core
   [ -f "$B/$f" ] && sed -i "s#${A%/}/#$B/#g" "$B/$f"
 done
 
+stop() {   # stop <pid>: the background job is local_php's subshell, so its php child goes first
+  pkill -P "$1" 2>/dev/null; kill "$1" 2>/dev/null
+}
 serve() {   # serve <docroot>: sets PORT, and adds the server to pids (no subshell, or the pid is lost)
   PORT=$((20000 + RANDOM % 20000))
-  TWO_MACHINES_HOST_SUFFIX=$SUFFIX php -S "127.0.0.1:$PORT" -t "$1" "$REPO/tests/two-machines-router.php" \
+  TWO_MACHINES_HOST_SUFFIX=$SUFFIX local_php -S "127.0.0.1:$PORT" -t "$1" "$REPO/tests/two-machines-router.php" \
     >>"$T/server.log" 2>&1 &
   pids+=($!)
 }
@@ -78,7 +81,7 @@ gen() { q "SELECT value FROM modx_system_settings WHERE \`key\`='pustak.cache_ge
 own() { cat "$1/core/cache/pustak/generation" 2>/dev/null; }
 save() {   # save <docroot> <marker>
   { cat "$ORIG"; printf '\n<!-- two-machines %s -->\n' "$2"; } > "$T/content"
-  php "$REPO/tests/two-machines-save.php" "$1" "$ID" "$T/content" >/dev/null
+  local_php "$REPO/tests/two-machines-save.php" "$1" "$ID" "$T/content" >/dev/null
 }
 
 pass=0; fail=0
@@ -87,10 +90,10 @@ if [ "$CONTROL" = 1 ]; then
   echo "CONTROL: cacheGeneration disabled and the Protected library on disk again; the follow and library checks must FAIL"
   q "UPDATE modx_site_plugins SET disabled=1 WHERE id=$PLUGIN;"
   q "UPDATE modx_media_sources SET class_key='MODX\\\\Revolution\\\\Sources\\\\modFileMediaSource' WHERE id=$SID;"
-  php "$REPO/clear-cache.php" "$A" >/dev/null
+  local_php "$REPO/clear-cache.php" "$A" >/dev/null
 fi
 
-php "$REPO/tests/two-machines-save.php" "$A" refresh >/dev/null   # A announces once, so both start from one generation
+local_php "$REPO/tests/two-machines-save.php" "$A" refresh >/dev/null   # A announces once, so both start from one generation
 a0=$(get "$PA"); b0=$(get "$PB")
 check "$(has "$a0" '</html>')" "A serves /$URI"
 check "$(has "$b0" '</html>')" "B serves /$URI, and has it in its own cache now"
@@ -105,13 +108,13 @@ check "$(has "$b1" "$m1")" "B serves the content saved through A, on its first r
 check "$([ "$(own "$B")" = "$g1" ] && [ "$(gen)" = "$g1" ] && echo 1 || echo 0)" \
   "B followed A's generation, and following wrote none of its own" "database '$(gen)', B '$(own "$B")', A's '$g1'"
 
-php "$REPO/tests/two-machines-save.php" "$B" refresh >/dev/null; g2=$(gen)
+local_php "$REPO/tests/two-machines-save.php" "$B" refresh >/dev/null; g2=$(gen)
 get "$PA" >/dev/null
 check "$([ "$g2" != "$g1" ] && [ "$(own "$A")" = "$g2" ] && echo 1 || echo 0)" \
   "a refresh on B is followed by A" "database '$g2', A '$(own "$A")'"
 
 # --- uploads: the Protected library is Storage's, so what B takes A lists, serves and links, and no disk holds it
-files() { php "$REPO/tests/two-machines-files.php" "$@"; }
+files() { local_php "$REPO/tests/two-machines-files.php" "$@"; }
 UPNAME=two-machines-$RANDOM$RANDOM.txt
 printf 'two machines, one library: %s\n' "$UPNAME" > "$T/$UPNAME"
 up=$(files "$B" upload "$T/$UPNAME" 2>&1)
@@ -128,7 +131,7 @@ files "$A" unlink "$LINKED" >/dev/null && LINKED=''
 check "$(has "$(files "$B" delete "$UPNAME")" deleted)" "B deletes it once no resource refers to it"
 check "$(hasnt "$(files "$A" list)" "$UPNAME")" "A's file list no longer shows it"
 
-kill "${pids[0]}" 2>/dev/null; sleep 0.5
+stop "${pids[0]}"; sleep 0.5
 check "$([ -z "$(get "$PA")" ] && echo 1 || echo 0)" "A is stopped"
 m2=m2-$RANDOM; save "$B" "$m2"
 check "$(has "$(get "$PB")" "$m2")" "with A stopped, B serves, and serves a save made through B"

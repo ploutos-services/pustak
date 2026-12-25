@@ -67,6 +67,7 @@ suites=(
   "$PHP_RUN $REPO/tests/tableRenderer-auth.php"
   "$PHP_RUN $REPO/tests/tableRenderer-backlog-record.php"
   "$PHP_RUN $REPO/tests/tableRenderer-atom.php"
+  "$PHP_RUN $REPO/tests/networkMap.php"
   "$PHP_RUN $REPO/tests/feedView-atom.php"
   "bash tests/clear-cache-reaches-contexts.sh"
   "bash tests/head-favicon.sh"
@@ -109,6 +110,8 @@ suites=(
   "bash tests/admin-door-real.sh"
   "bash tests/estate-brand.sh"
   "bash tests/log-stream.sh"
+  "$PHP_RUN $REPO/tests/request-id.php"
+  "$PHP_RUN $REPO/tests/security-line.php"
   "bash tests/ground-check.sh"
   "bash tests/unknown-address-refused.sh"
   "bash tests/ground-is-the-shipped-version.sh"
@@ -159,6 +162,7 @@ before_apply=(
   "$PHP_RUN $REPO/tests/kuber-google-token.php"
   "$PHP_RUN $REPO/tests/tableRenderer-backlog-record.php"
   "$PHP_RUN $REPO/tests/tableRenderer-atom.php"
+  "$PHP_RUN $REPO/tests/networkMap.php"
   "python3 tests/widest-group-derives.py"
   "python3 tests/element-body-db-form.py"
   "bash tests/pull-direction.sh"
@@ -307,7 +311,7 @@ fi
 # THE DRILL'S MACHINE CERTIFICATE. admin-door-real.sh presents it at the real door. A ground with no vault gets it
 # only as MODX_DRILL_CERT and MODX_DRILL_KEY, which infra renders. Until then the suite is listed
 # as not run, with that reason, instead of refusing every night for a ground fact.
-if [ -z "${MODX_DRILL_CERT:-}" ] && ! command -v vault >/dev/null 2>&1; then
+if [ -z "${MODX_DRILL_CERT:-}" ] && ! command -v vw >/dev/null 2>&1; then
   keep=()
   for s in "${suites[@]}"; do
     case "$s" in

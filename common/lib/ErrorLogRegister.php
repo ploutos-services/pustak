@@ -47,9 +47,15 @@ final class ErrorLogRegister extends modRegister
 
     public function send($topic, $message, array $options = [])
     {
+        // The request's ID, and who served it, in front of the line (Trace.php; absent for the moment a deploy copies it).
+        $before = '';
+        if (is_file(__DIR__ . '/Trace.php')) {
+            require_once __DIR__ . '/Trace.php';
+            $before = Trace::prefix();
+        }
         foreach ((array) $message as $m) {
             if (is_array($m)) {
-                error_log(self::line($m));
+                error_log($before . self::line($m));
             }
         }
         return true;

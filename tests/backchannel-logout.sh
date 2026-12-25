@@ -154,9 +154,11 @@ newid() { od -An -N16 -tx1 /dev/urandom | tr -d ' \n'; }
 # minted here is the new shape WITH both `_` and `-`, so the whole suite runs on the case that broke.
 newsid() { local x; x=$(od -An -N18 -tx1 /dev/urandom | tr -d ' \n' | xxd -r -p | base64 | tr '+/' '-_'); echo "${x:0:5}_${x:6:5}-${x:12:12}"; }
 sdata() {   # sdata <sid> — what GoogleSSOCallback leaves in a door session, minus the tokens
-  printf 'modx.user.contextTokens|a:1:{s:%d:"%s";i:%d;}sso.verified_email|s:%d:"%s";sso.sid|s:%d:"%s";' \
-    "${#CTX}" "$CTX" "$uid" "${#reader}" "$reader" "${#1}" "$1"
+  printf 'modx.user.contextTokens|a:1:{s:%d:"%s";i:%d;}%ssso.verified_email|s:%d:"%s";sso.sid|s:%d:"%s";' \
+    "${#CTX}" "$CTX" "$uid" "$TOKENS" "${#reader}" "$reader" "${#1}" "$1"
 }
+# the session token MODx 3.2.5 requires of a signed-in context (lib.sh session_tokens)
+TOKENS=$(session_tokens "$CTX" "$uid") || { echo "REFUSING TO RUN: no session token for user $uid." >&2; exit 2; }
 put_session() {   # put_session <id> <sid> — insert, or write back, the row
   q "REPLACE INTO modx_session (id, access, data) VALUES ('$1', UNIX_TIMESTAMP(), UNHEX('$(sdata "$2" | od -An -v -tx1 | tr -d ' \n')'));"
 }

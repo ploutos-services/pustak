@@ -57,7 +57,7 @@ $path === StorageIdentity::CERTIFICATE
 // THE ONE THAT MATTERS MOST. Presenting both would leave the bearer path alive and untested: the
 // door would accept the token, the certificate could be wrong or expired, and nobody would find
 // out until the token was withdrawn — which is the day this is supposed to keep working.
-isset($opts[CURLOPT_HTTPHEADER])
+preg_grep('/^traceparent: /', $opts[CURLOPT_HTTPHEADER] ?? [], PREG_GREP_INVERT)   // the request's ID is no credential
     ? bad('the certificate path ALSO sends an Authorization header',
           'the door would accept the token and the certificate would never be exercised')
     : ok('and NO Authorization header — the bearer path is not kept alive beside it');

@@ -1,0 +1,11 @@
+/**
+ * securityLine — the manager writes one line in the log for each person's record it shows, changes or refuses.
+ * Event: OnMODXInit.
+ *
+ * The whole of it is \Pustak\Modx\SecurityLine (common/lib/SecurityLine.php), which says what is watched and what the
+ * line holds. claude-shared design/database-audit-log-skunkworks.md, section 2.
+ */
+
+require_once rtrim(MODX_CORE_PATH, '/') . '/components/pustak/lib/SecurityLine.php';
+\Pustak\Modx\SecurityLine::watch($modx);
+return;

@@ -50,8 +50,8 @@ SOURCE_CLASS = 'Pustak\\Modx\\Sources\\StorageMediaSource'
 
 # MODX_ROOT is OPTIONAL here, deliberately — 04 invokes this script on grounds whose converge job
 # passes only the DB env (production's does). The DB rows never need it; only the directory does,
-# and a missing directory is REPORTED LOUDLY rather than refused, because the rows landing is what
-# makes the ground converge idempotent from then on.
+# and a missing directory is named rather than refused: uploads go to Storage (SOURCE_CLASS above),
+# and the directory only holds files uploaded before that.
 MODX_ROOT = os.environ.get('MODX_ROOT', '')
 
 conn = pymysql.connect(**db_config())
@@ -62,7 +62,7 @@ cur = conn.cursor()
 # (job 01a07936-0a72, 2026-09-06) a PermissionError here took the WHOLE access converge red —
 # model written, cache never refreshed — breaking 04's stated contract that it refuses rather than
 # half-applies. The directory is the one step that may genuinely need other hands on a ground; the
-# rows below must land regardless, and a dir this uid cannot create is a LOUD LINE, not an exit.
+# rows below must land regardless, and a dir this uid cannot create is a printed line, not an exit.
 if MODX_ROOT:
     protected_dir = os.path.join(MODX_ROOT, 'core', 'protected')
     def web_writable(path):
@@ -103,12 +103,11 @@ if MODX_ROOT:
                 print(f'  {protected_dir} ensured (2777 — could not chown to the web user from this '
                       f'uid; an inbox files leave on first save, under core/ which is never web-served).')
         except OSError as e:
-            print(f'  DIRECTORY NOT ENSURED: {e}. core/protected/ must exist web-writable on this '
-                  f'ground or manager uploads will fail — everything else below is converged.')
+            print(f'  core/protected/ not made here: {e}. Uploads do not need it, they go to Storage; '
+                  f'it only holds files uploaded before that.')
 else:
-    print('  DIRECTORY NOT ENSURED: MODX_ROOT is not set in this environment. core/protected/ '
-          'must exist web-writable on this ground or manager uploads will fail — everything else '
-          'below is converged.')
+    print('  core/protected/ not looked at: MODX_ROOT is not set here. Uploads do not need it, they go '
+          'to Storage; it only holds files uploaded before that.')
 
 # Property shape mirrors what the manager writes: full property rows, value carried in `value`.
 # The column is PHP-SERIALIZED (xPDO field type array — measured: writing JSON here produced

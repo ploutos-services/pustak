@@ -55,6 +55,23 @@
       "description": "Read by the setup/ scripts and the tests on the machine they run from. The web process does not read these: MODx's own core/config/config.inc.php holds its connection."
     },
     {
+      "canonical": "config:OTEL_RESOURCE_ATTRIBUTES",
+      "kind": "flag",
+      "key": "OTEL_RESOURCE_ATTRIBUTES",
+      "validate": "optional",
+      "description": "Where this copy runs, in OpenTelemetry's own form: cloud.region=<region>,host.name=<host>. It goes to the front of every log line and into no answer (common/lib/Trace.php). Absent, the line says the machine's own hostname and region=-."
+    },
+    {
+      "canonical": "value:modx/traceparent",
+      "kind": "value",
+      "key": "TRACEPARENT",
+      "required_by": [
+        "tooling"
+      ],
+      "validate": "optional",
+      "description": "A command-line run's request ID, a W3C traceparent, put there by whoever started the run (common/lib/Trace.php). No ground sets it; absent, the run gets a new ID."
+    },
+    {
       "canonical": "value:modx/db_socket",
       "kind": "value",
       "key": "MODX_DB_SOCKET",
