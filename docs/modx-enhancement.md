@@ -315,9 +315,9 @@ default, and access is managed in the manager with no second list.
 
 | Page | Element | Job |
 |---|---|---|
-| login entry | `GoogleSSOStart` | a branded sign-in card; its button stores state, nonce and the return path in the session, then redirects to the provider |
+| login entry | `GoogleSSOStart` | stores state, nonce, the PKCE verifier and the return path in the session, then redirects to the door; it draws no page of its own |
 | callback | `GoogleSSOCallback` | checks state, exchanges the code over TLS, validates the token claims, requires a verified email, maps it to a MODx user, opens the session in this context, returns to the stored same-site path or the `userHome` router |
-| logout | `GoogleSSOLogout` | ends this context's session only, not the reader's provider account |
+| logout | `GoogleSSOLogout` | ends this context's session, then the door's, which ends the reader's session in every application that signs in there |
 | refusal | `unauthorizedNotice` | explains why a page was refused (section 9) |
 
 `common/lib/SsoConfig.php` decides the provider for each context. MODx's `getOption` already

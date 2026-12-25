@@ -384,7 +384,7 @@ foreach ($places as [$label, $id, $newParent, $mi, $titles, $moveTo, $fromCtx]) 
         $row->set('menuindex', $wantMi);
         foreach ($titles as $k => $v) $row->set($k, $v);
         $row->set('editedon', time());
-        $row->set('editedby', (int) $modx->user->get('id'));
+        $row->set('editedby', 0);   // 0 = written from git, not in the manager (modx-estate seat/push.py)
         if (!$row->save()) {
             fwrite(STDERR, "REFUSED $label: MODx would not save the row\n");
             exit(1);
@@ -421,7 +421,7 @@ foreach ($places as [$label, $id, $newParent, $mi, $titles, $moveTo, $fromCtx]) 
     $row->set('menuindex', $wantMi);
     foreach ($titleChanges as $k => [, $v]) $row->set($k, $v);
     $row->set('editedon', time());
-    $row->set('editedby', (int) $modx->user->get('id'));
+    $row->set('editedby', 0);   // 0 = written from git, not in the manager (modx-estate seat/push.py)
     if (!$row->save()) {
         fwrite(STDERR, "REFUSED $label: MODx would not save the row\n");
         exit(1);

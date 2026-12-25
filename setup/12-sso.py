@@ -3,7 +3,7 @@
 12 — sign-in wiring: every gated context through the estate's door (Chowkidar).
 
 Creates the `sso.*` system settings and, per SSO-gated context, five public resources:
-  - the login entry  (runs [[!GoogleSSOStart]])    -> branded sign-in screen -> the provider
+  - the login entry  (runs [[!GoogleSSOStart]])    -> straight to the door, which draws the sign-in page
   - the callback     (runs [[!GoogleSSOCallback]]) -> completes login, establishes the session
   - the logout entry (runs [[!GoogleSSOLogout]])   -> tears down the web session
   - the refusal page (runs [[!unauthorizedNotice]])-> says WHY a page was refused, to whom

@@ -92,8 +92,8 @@ Readable without a shell: `GET /actuator/info?report=settings` (see §4).
 |---|---|---|
 | `storage.base_url` | **`https://…`** | `http://` blanked **every PDF in the estate**. A client certificate does not exist without TLS: nginx verifies nothing, sets no identity, and the storage door refuses the call as a bearer — 401. `13-storage-gate.py` had the http value as its DEFAULT. |
 | `storage.environment` | the ground's own | it filters the storage HOLD, not the file. Every modx blob is held only in `production`, so any ground naming its own environment on a READ got `{"detail":"Not found"}` for a file that was right there. Reads no longer send it. |
-| `sso.provider` (per context) | the estate OIDC provider on the internal zone | Google cannot issue a callback to a private name, so an internal-zone context on `google` cannot sign anyone in — `SSO-00` |
-| `log_target` / `log_level` | `FILE` / `1` | both read correct while `core/cache/logs` was unwritable, so every error was discarded rather than recorded. See §5. |
+| `sso.provider` (per context) | `oidc` | nothing reads it to sign anyone in: `SsoConfig` takes the door for every context. What decides is the context's `sso.oidc_issuer`, `sso.oidc_auth_endpoint`, `sso.oidc_token_endpoint`, `sso.oidc_client_id` and `sso.oidc_client_secret`; one of them empty is `SSO-00`, and the log names it |
+| `log_target` / `log_level` | `FILE` / `1` | both read correct while `core/cache/logs` was unwritable, so every error was discarded rather than recorded. See §5. `log_level` still decides what is logged; `log_target` is now only the fallback: while `estate_log_target` is `error_log`, plugin `errorLogStream` sends every line to PHP's `error_log()`. |
 
 ### Sign-in differs by design, and it is a step of the restore
 
@@ -103,18 +103,19 @@ hold test users only. The mock provider is retired. The guard is the internal **
 suffix**, not a hostname — a zone is a property of the network, a name is something somebody
 maintains.
 
-**`setup/12-sso.py` has two switches and they are not the same switch:**
+**Two programs write the sign-in, and each writes only its half.** `setup/12-sso.py` writes each context's
+client secret and the sign-in pages:
 
-    MODX_SSO_IDP=<issuer>          the per-INSTALL endpoints (sso.auth_endpoint/token_endpoint/issuer)
-    MODX_SSO_OIDC=<issuer>         the per-CONTEXT provider — plus MODX_SSO_OIDC_CONTEXTS and a
-    MODX_SSO_OIDC_SECRET_<CTX>     client id and secret per context
+    MODX_SSO_OIDC=<issuer>         write the secrets; unset, every context keeps the one it has
+    MODX_SSO_OIDC_SECRET_<CTX>     that context's client secret; an absent one is refused by name
+    MODX_SSO_OIDC_CONTEXTS         fewer contexts than every gated one
 
-One MODx serves four contexts and `getOption()` resolves a context setting over the system value, so
-**the per-context path is the one that decides.** Passing only `MODX_SSO_IDP` writes the endpoints and
-leaves `sso.provider` on `google`, which is a half-configured state that reports success — the fault
-the owner hit on staging on 2026-08-18. On an internal-zone ground the contexts are derived from the bench zone,
-so `MODX_SSO_OIDC_CONTEXTS` is not needed there; the secret is each context's door client secret,
-handed in the environment by the bench's sign-in setup from the dev OpenBao.
+`setup/apply-environment.php`, run after it, writes the issuer, the endpoints and the client id from
+infra's `application.php`. `MODX_SSO_IDP` is no longer read.
+
+One MODx serves several contexts and `getOption()` resolves a context setting over the system value, so
+**the per-context path is the one that decides.** A bench is set up with the
+same two programs, each context's door client secret given in the environment.
 
 ---
 
@@ -129,7 +130,7 @@ The last column is the point of this table.
 | `setup/load-seed.sh` | load + bind + verify, as ONE act (the bind is `setup/apply-environment.php`) | the pairing is deliberate: a seed loaded without its bind is the failure this prevents, on the ground that is supposed to be safe. |
 | the bench's renderer | render a bench's `application.php` from infra's `modx-environment.py --env dev --machine <box>` | MODx types no host name; without it the bench answers for production's public names. |
 | `setup/config-context.py` | write `config.context.php`: the one-line `EdgeContext.php` require, the same on every profile | it decides nothing — the context is the edge's `X-Tenant` header, read by `EdgeContext.php`. |
-| `setup/12-sso.py` | the SSO wiring: settings, the four pages per context, repointing login/logout/unauthorized | see §2 — the wrong variable leaves `sso.provider` on Google and says nothing. It refuses to point a context outside the internal zone at the mock. |
+| `setup/12-sso.py` | the SSO wiring: each context's client secret, the five pages per context, repointing login/logout/unauthorized | see §2 — it does not write the issuer, the endpoints or the client id, so without `setup/apply-environment.php` after it a restored bench still points at production's door. |
 | `setup/13-storage-gate.py` | the `storage.*` settings and the delivery plumbing | it REWRITES `storage.base_url` and `storage.environment` from its defaults unless `MODX_STORAGE_BASEURL` / `MODX_STORAGE_ENV` name them (the token only when given). Running it to update one plugin can repoint the storage door and reset the scope. Its own default was `http://` until 2026-08-18. |
 | `clear-cache.php` | refresh MODx's whole cache (`cacheManager->refresh()`), carrying `core/cache/logs` aside and back | a bare `refresh()` deletes the error log, which is how two earlier defects both hid — so it refuses to refresh if it cannot move the log aside. It also cannot delete files owned by another user: if the php-fpm pool and the tree's owner are different accounts, it reports success having removed nothing. |
 | `ops.sh local restore_modx_dev` | pull production's dump through night-desk with the agent's OWN token, load it, rebind, regenerate the working tree (then the bench's sign-in setup points SSO at the dev realm), then apply git master to the bench (`setup/deploy-local.sh`; `--production-only` skips it) | it REGENERATES `common/` and `seat/` from the database and leaves them uncommitted — so it can overwrite committed code NEWER than the dump, and a session-close `git add -A` would push the regression. Check `git status` after every run. |
@@ -162,10 +163,14 @@ page, and what keeps that honest is the element's own refusal, not the access mo
     GET /actuator/info                    requirement verdicts, environment, commit, MODx version
     GET /actuator/info?report=settings    the five settings of §2, by explicit allow-list
     GET /actuator/info?report=elements    name, byte length and sha1 of every element the ground HOLDS
-    GET /actuator/info?report=log         this estate's OWN lines out of the MODX error log
+    GET /actuator/info?report=log         this estate's OWN lines out of the MODX log FILE
 
-Four properties worth knowing before you extend it:
+Five properties worth knowing before you extend it:
 
+- **An empty `?report=log` does not mean nothing was logged.** It reads `logs/error.log` under
+  MODX's cache path, and MODX's lines go to PHP's `error_log()` instead (plugin `errorLogStream`):
+  the container's standard error, so the journal, on staging and production; the php-fpm pool's log
+  on a bench.
 - **`?report=log` returns only lines OUR elements wrote** — matched against a marker list. Not a
   redaction: a mask fails open and looks identical when it does. The MODX error log carries failed SQL
   with its parameters, on a host that answers the public internet, so the bound is that nothing we did
@@ -232,7 +237,7 @@ those produced a confident wrong answer.
                         (staging access converge + staging elements, workflow.md)
                         read it back:  ?report=elements  and compare the sha1
     7  production       git push origin staging:production
-                        read it back the same way, then ?report=log
+                        read it back the same way, then the ground's journal (§4)
 
 **Never skip 6.** And read the sha1 back rather than trusting the word `updated` — that is the one
 habit this whole document exists to install.
