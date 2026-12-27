@@ -48,6 +48,7 @@ _DEFAULT = {
     'groups': {},
     'domains': {'contexts': []},   # host names are infra's, never the estate's
     'system_settings': {},   # estate-specific MODx system settings, applied by setup/02
+    'bench_settings': {},    # MODx system settings for a development bench alone, written by setup/bench-application.py
     'context_renames': [],   # [[old, new], ...] — keys this estate is moving; see below
     'context_removals': [],  # [key, ...] — contexts this estate has removed; setup/23-remove-context.php removes each
     'identifiers': [],       # regexes naming this estate (its addresses, hosts, people): the software
@@ -122,6 +123,7 @@ CONTEXTS = {k: dict(v) for k, v in _E['contexts'].items()}
 
 # MODX's own `web` context always exists; 01 only relabels it.
 WEB_CONTEXT = dict(_E['web_context'])
+BENCH_SETTINGS = dict(_E['bench_settings'])
 
 PROTECTED_CONTEXTS = [k for k, v in CONTEXTS.items() if v.get('protected')]
 

@@ -16,7 +16,7 @@ What it declares, and from where:
   the bench's own  estate_env, error_log_filepath (from MODX_ROOT), new_folder/new_file_permissions
            (law 2.5: the bench is every agent's), estate.tenant_apps_file, modxsearch.ask_url (the
            bench's own modxsearch-local, which infra leaves out on dev), estate_env_color when
-           ESTATE_ENV_COLOR is set (infra's colour row); per context base_url '/' and session_name,
+           ESTATE_ENV_COLOR is set (infra's colour row); the estate file's bench_settings; per context base_url '/' and session_name,
            one cookie per context; estate_identity_dir, where infra's estate-identity role puts modx's
            certificate on this box, when the file has none and the directory holds one.
 One setup on every environment (the owner's ruling: every environment uses the setup codified in
@@ -30,9 +30,11 @@ import re
 import socket
 import subprocess
 import sys
+from urllib.parse import urlsplit
 
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 import domains  # noqa: E402
+from estate import BENCH_SETTINGS  # noqa: E402
 
 # The bench's own estate search: pm2 modxsearch-local on modxsearch's registered dev number (config
 # scripts/ports.yaml, devbox env dev, 8305, reached_by direct). Infra's script leaves the key out on dev
@@ -103,6 +105,13 @@ def sign_in():
     return [issuer, rows[0], ','.join(ctxs)]
 
 
+def resolves(name):
+    try:
+        return bool(socket.getaddrinfo(name, 443))
+    except OSError:
+        return False
+
+
 def php_str(s):
     return "'" + str(s).replace('\\', '\\\\').replace("'", "\\'") + "'"
 
@@ -150,6 +159,16 @@ def main():
     infra = derived()
     system = dict(infra.get('system') or {})
     system.setdefault('modxsearch.ask_url', BENCH_MODXSEARCH_ASK)
+    # The estate's own settings for a bench: {box} is this box's label in its names. One whose host has no
+    # address here is left out, and the page that uses it shows its default.
+    labels = {v['http_host'].split('.')[1] for v in infra['contexts'].values()}
+    for key, value in BENCH_SETTINGS.items():
+        if '{box}' in value and len(labels) != 1:
+            raise SystemExit(f'REFUSED: the names of this box carry the labels {sorted(labels)}, not one. Nothing was written.')
+        value = value.replace('{box}', min(labels))
+        host = urlsplit(value).hostname
+        if not host or resolves(host):
+            system.setdefault(key, value)
     system.update({
         'estate_env': 'development',
         'error_log_filepath': f'{root}/core/logs/',

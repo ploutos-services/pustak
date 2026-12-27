@@ -47,6 +47,7 @@ extra's name; `kind` is `chunk`, `snippet`, `field`, `setting`, `link` or `place
 | site_start | setting | modx | none | the number of this site's home page |
 | site_name | setting | modx | none | this site's name |
 | site_url | setting | modx | none | this site's address, ending in / |
+| property.base_url | setting | modx | none | the address of this environment's own property application; empty where only the live one is meant, so give the live address as its default |
 | ~ | link | modx | the page number, `[[~123]]` | the address of page 123 |
 | link | placeholder | modx | none | inside a menu template: the item's address |
 | link_attributes | placeholder | modx | none | inside a menu template: the item's link attributes |
