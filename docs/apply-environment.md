@@ -74,7 +74,7 @@ still UPDATEs `corp.base_url` after `setup/02` deleted the row; the staging rest
 | `setup/apply-environment.php`, `setup/lib/`, the bench's renderer, tests | skunkworks | built by this ticket |
 | `roles/modx-web/templates/application.php.j2` gains `settings` | infra | asked on the ticket |
 | `scripts/ops.sh` restore, settings and binding verbs run the program, drop their literal writes | infra | asked on the ticket |
-| MODx `modSystemSetting` / `modContextSetting` objects | vendor | stock 3.2.4-pl |
+| MODx `modSystemSetting` / `modContextSetting` objects | vendor | stock 3.2.5-pl |
 
 ## What the README may then claim
 

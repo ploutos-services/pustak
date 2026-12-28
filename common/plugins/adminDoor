@@ -30,12 +30,17 @@
  *                       page or action runs. The mark is $_SESSION['pustak.admin_door'] = the user
  *                       id, set only by the finish step. So a password sign-in that adds `mgr` where
  *                       no event below refuses it opens a session that ends on its first use.
- *   OnBeforeManagerLogin, OnBeforeWebLogin (when it adds `mgr`)
+ *                       It also refuses, with 403, a request that asks a connector for MODx's password
+ *                       sign-in, whatever context it names: nobody signs in to this MODx by password. The two
+ *                       events below cannot do that alone, because MODx loads OnBeforeWebLogin only in a site
+ *                       context and the caller chooses the context.
+ *   OnBeforeManagerLogin, OnBeforeWebLogin
  *                       a password sign-in, the emailed link and the reset are refused.
  *
  * ONLY MODx's DOCUMENTED EXTENSION POINTS: system events, system settings, the registry, and public
- * modX / modUser methods. No MODx session key is read, no request is parsed, no core file is touched,
- * so a MODx upgrade that keeps its advertised API keeps this plugin working.
+ * modX / modUser methods. No MODx session key is read, no core file is touched,
+ * so a MODx upgrade that keeps its advertised API keeps this plugin working. The one thing read from a
+ * request is a connector's `action`, the name MODx itself admits without a session.
  *   OnBeforeManagerLogout
  *                       the mark goes, and the door session is ended on the next manager page: the
  *                       manager signs out by an AJAX call after which the session is gone, so the
@@ -83,11 +88,21 @@ $markKey  = 'pustak.admin_door';
 $hintKey  = 'pustak.admin_id_token';
 $byeTopic = '/pustak/admin-bye/';
 $byeCookie = 'pustak_admin_bye';
-$closed   = 'Password sign-in to the manager is closed. The manager signs in at the estate door.';
+$closed   = 'Password sign-in is closed. Sign in at the estate door.';
 
 switch ($modx->event->name) {
 
 case 'OnMODXInit':
+    // Read as modConnectorResponse reads it: two or more dots removed, then login, security/login or the class.
+    $action = is_string($_REQUEST['action'] ?? null) ? preg_replace('/\.{2,}/', '', $_REQUEST['action']) : '';
+    if (preg_match('#(^|[/\\\\])login$#i', trim($action))) {
+        $modx->log(modX::LOG_LEVEL_WARN, '[adminDoor] a password sign-in was refused');
+        @http_response_code(403);
+        header('Content-Type: application/json; charset=UTF-8');
+        echo json_encode(['success' => false, 'message' => $closed, 'total' => 0, 'data' => [], 'object' => []]);
+        @session_write_close();
+        exit;
+    }
     // ONLY DOCUMENTED API (the owner, 2026-10-23: enhance MODx, never risk its upgrades): the session's
     // contexts through modUser::getSessionContexts(), ended through removeSessionContext().
     $contexts = $modx->user ? $modx->user->getSessionContexts() : [];
@@ -114,15 +129,8 @@ case 'OnMODXInit':
     break;
 
 case 'OnBeforeManagerLogin':
-    $modx->event->output($closed);
-    break;
-
 case 'OnBeforeWebLogin':
-    $a = is_array($attributes ?? null) ? $attributes : [];
-    $adds = is_array($a['addContexts'] ?? null) ? $a['addContexts'] : [];
-    if (($a['loginContext'] ?? '') === 'mgr' || in_array('mgr', $adds, true)) {
-        $modx->event->output($closed);
-    }
+    $modx->event->output($closed);
     break;
 
 case 'OnBeforeManagerLogout':

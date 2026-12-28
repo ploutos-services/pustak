@@ -27,7 +27,8 @@
  * fetched at render time.
  */
 
-$h = function ($v) { return htmlspecialchars(is_scalar($v) ? (string) $v : '', ENT_QUOTES, 'UTF-8'); };
+// Brackets leave as entities: MODx parses a snippet's output again, and a tag in outside text would run.
+$h = function ($v) { return strtr(htmlspecialchars(is_scalar($v) ? (string) $v : '', ENT_QUOTES, 'UTF-8'), ['[' => '&#91;', ']' => '&#93;']); };
 $fail = function ($why) use ($h) {
     return '<p class="text-danger">feedView: ' . $h($why) . '</p>';
 };

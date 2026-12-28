@@ -22,11 +22,10 @@
 #                refused with no session: the door's access_denied (with Sign out), a token with no
 #                roles, roles without AppAdmin, roles not a list, another issuer, an impersonator claim, an
 #                address with no MODx user, a user not in Administrator, a blocked user;
-#                a password sign-in through the manager and through the connector's login_context=mgr
-#                is refused — control: with the switch off the connector answers its own message;
-#                a right password through the connector's login_context=web&add_contexts=mgr (where
-#                no refusing event fires in the mgr context) opens a session that cannot reach the
-#                manager — control: with the switch off the same sign-in is served;
+#                a password sign-in through the manager is sent to the door, and every one through the
+#                connector is refused: a right password, for the manager or a site, from either context,
+#                however the action is spelled; and a wrong one is not counted against the account —
+#                control: with the switch off the same sign-in is served;
 #                a mgr session the plugin did not open is ended — control: with the switch off it
 #                is served;
 #                signing out of the manager sends the next manager page to the door's end-session
@@ -318,8 +317,19 @@ PS=$(cookie "$tmp/pwon.jar" "$CK"); sessions+=("$PS")
 check "$([ "$(after "$tmp/pwon.jar")" = door ] && echo 1 || echo 0)" \
       "the connector's web login adding mgr, right password: its next manager page goes to the door" "$(head -c 160 "$tmp/after.body")"
 check "$(hasnt "$(row "$PS")" "s:3:\"mgr\";i:$A;")" "  and its session no longer holds mgr" "$(row "$PS" | cut -c1-160)"
-m=$(login_msg --data-urlencode login_context=web)
-check "$(hasnt "$m" 'estate door')" "  control: a web-only login is not the plugin's to refuse" "$m"
+check "$(hasnt "$(cat "$tmp/pw.body")" '"success":true')" "  and it was refused with the right password" "$(head -c 200 "$tmp/pw.body")"
+for ctx in mgr "$CTX"; do
+  for act in Security/Login login 'security/l..ogin' 'MODX\Revolution\Processors\Security\Login'; do
+    code=$("${C[@]}" -o "$tmp/any.body" -w '%{http_code}' -X POST "$CONN" --data-urlencode "action=$act" --data-urlencode "ctx=$ctx" \
+      --data-urlencode "login_context=$CTX" --data-urlencode "username=$AE" --data-urlencode "password=$PW")
+    check "$([ "$code" = 403 ] && [ "$(has "$(cat "$tmp/any.body")" 'estate door')" = 1 ] && echo 1 || echo 0)" \
+          "a site sign-in by the right password is refused: ctx=$ctx action=$act" "got $code $(head -c 200 "$tmp/any.body")"
+  done
+done
+q "UPDATE modx_user_attributes SET failedlogincount=0 WHERE internalKey=$A;"
+login_msg --data-urlencode "login_context=$CTX" >/dev/null; login_msg --data-urlencode "login_context=$CTX" --data-urlencode "ctx=$CTX" >/dev/null
+check "$([ "$(q "SELECT failedlogincount FROM modx_user_attributes WHERE internalKey=$A;")" = 0 ] && echo 1 || echo 0)" \
+      "a wrong password there is not counted, so nobody can lock the owner out" "$(q "SELECT failedlogincount FROM modx_user_attributes WHERE internalKey=$A;")"
 
 # --- sign-out ends the door session -----------------------------------------------------------------
 tok=$(row "$AS" | sed -n 's/.*modx\.mgr\.user\.token|s:[0-9]*:"\([^"]*\)".*/\1/p')

@@ -141,7 +141,9 @@
  *             name cell as <a href="{url}">{name}</a>. Several pairs separated by commas.
  *             Explicit on purpose: nothing is auto-linked by guessing that a value looks like
  *             a URL or an email. The href field is not itself shown as a column unless listed
- *             in &columns. A MODx tag such as [[~992]] works as the href value.
+ *             in &columns. In a page's own block (&from) the href may be a page link, [[~992]] or [[~992]]#place; it
+ *             is resolved here. In data from anywhere else a link opens only http(s), mailto, tel or an
+ *             address on this site; any other value leaves plain text.
  *   (none)    a document that declares its own `columns` (and `groups` or `rows`, `legend`,
  *             `notes`, `title`, `generated`) is rendered from that declaration alone — see
  *             "SELF-DESCRIBING" in the code. `[[!tableRenderer? &url=`…`]]` is the whole call.
@@ -164,6 +166,8 @@
  *     production only through git and the content deploy — a URL in a page is authored,
  *     reviewed and diffable. That is the control; there is no separate allow-list to drift.
  *   - Markup only. Classes are emitted; the CSS is the owner's. No inline styles.
+ *   - No `[` or `]` leaves here: MODx parses a snippet's output again, so a tag inside a feed's text or a
+ *     search's answer would run. They leave as &#91; and &#93;, which read the same (tests/outside-text-is-text.php).
  *   - Values are HTML-escaped. Auto-linking emails and URLs is deliberately NOT done; use &link.
  *   - A newline inside a value becomes <br>, so multi-line values (a postal address) survive
  *     without the author embedding markup in their data.
@@ -330,9 +334,12 @@ $numCols = function ($keys, $rows) {
     return $num;
 };
 
+/** Every return below passes through this: brackets leave as entities, so no value can be a MODx tag. */
+$safe = static function (string $html): string { return strtr($html, ['[' => '&#91;', ']' => '&#93;']); };
+
 /** Fail visibly to an author reading the source, invisibly to a visitor. */
-$fail = function ($why) {
-    return '<!-- tableRenderer: ' . htmlspecialchars($why, ENT_QUOTES, 'UTF-8') . ' -->';
+$fail = function ($why) use ($safe) {
+    return $safe('<!-- tableRenderer: ' . htmlspecialchars($why, ENT_QUOTES, 'UTF-8') . ' -->');
 };
 
 // &auth names an audience and nothing else: it becomes half a system-setting key below, so it is
@@ -460,7 +467,9 @@ if ($rawJson === '' && $url !== '') {
     $rawJson = (string) $body;
 }
 
-if ($rawJson === '' && $from !== '') {
+// A page's own block is the author's text, as its body is; &url and &json may carry anyone's.
+$authored = $rawJson === '' && $from !== '';
+if ($authored) {
     $content = $modx->resource ? (string) $modx->resource->get('content') : '';
     if ($content === '') {
         return $fail("no resource content to read '$from' from");
@@ -983,11 +992,11 @@ if ($columns === '' && is_array($data) && isset($data['columns']) && is_array($d
         $multi .= $out;
         continue;
     }
-    return $out;
+    return $safe($out);
 }
 }
 if ($docs !== null) {
-    return $legendAbove . $multi;
+    return $safe($legendAbove . $multi);
 }
 
 // Caption placeholders read the ENVELOPE, so they must be resolved before the walk below
@@ -1107,7 +1116,7 @@ $esc = function ($v) {
 };
 
 /** Render one cell, as a link when &link named this column and the row has an href. */
-$cell = function ($key, $row) use ($esc, $links, $linkClass, $badges, $badgeClasses, $badgeClass, $localTime) {
+$cell = function ($key, $row) use ($modx, $authored, $esc, $links, $linkClass, $badges, $badgeClasses, $badgeClass, $localTime) {
     if (!array_key_exists($key, $row)) {
         return '';
     }
@@ -1133,13 +1142,20 @@ $cell = function ($key, $row) use ($esc, $links, $linkClass, $badges, $badgeClas
         return $text;
     }
     $href = $row[$links[$key]] ?? '';
-    if (!is_string($href) || trim($href) === '') {
+    $href = is_string($href) ? trim($href) : '';
+    if ($authored && preg_match('#^\[\[~(\d*)\]\]([/?\#][^\[\]]*)?$#', $href, $page)) {
+        $href = $page[1] === '' ? '' : (string) $modx->makeUrl((int) $page[1]);
+        $href .= $href === '' ? '' : ($page[2] ?? '');   // a place on that page: [[~948]]#addison
+    } elseif (!$authored && preg_match('#^[^/?\#]*:#', $href) && !preg_match('#^(https?|mailto|tel):#i', $href)) {
+        $href = '';
+    }
+    if ($href === '') {
         return $text;                       // no destination: plain text, never an empty link
     }
     $cls = $linkClass !== ''
         ? ' class="' . htmlspecialchars($linkClass, ENT_QUOTES, 'UTF-8') . '"'
         : '';
-    return '<a href="' . htmlspecialchars(trim($href), ENT_QUOTES, 'UTF-8') . '"' . $cls . '>'
+    return '<a href="' . htmlspecialchars($href, ENT_QUOTES, 'UTF-8') . '"' . $cls . '>'
          . $text . '</a>';
 };
 
@@ -1220,4 +1236,4 @@ foreach ($rows as $row) {
 }
 $out .= '</tbody></table>' . $boxClose;
 
-return $out;
+return $safe($out);

@@ -232,7 +232,11 @@ if [ "$CTX_MISSING" -ne 0 ]; then
 fi
 echo "context settings: $(wc -l < "$WORK/expected-ctx.txt") distinct keys carried, ${#CONTEXT_SECRET_KEYS[@]} secret(s) excluded"
 
-cat "$WORK/1-schema.sql" "$WORK/2-data.sql" "$WORK/3-settings.sql" "$WORK/4-context.sql" | gzip > "$OUT.tmp"
+cat "$WORK/1-schema.sql" "$WORK/2-data.sql" "$WORK/3-settings.sql" "$WORK/4-context.sql" > "$WORK/all.sql"
+# NO PASSWORD HASH SHIPS: the users stay, their hashes and salts do not.
+python3 -I "$REPO/setup/seed-without-passwords.py" "$WORK/all.sql" "$WORK/seed.sql.gz"
+python3 -I "$REPO/setup/seed-without-passwords.py" --check "$WORK/seed.sql.gz"
+cp "$WORK/seed.sql.gz" "$OUT.tmp"
 mv "$OUT.tmp" "$OUT"
 
 # --- verify the rest on the shipped artifact ----------------------------------------------------
@@ -260,7 +264,7 @@ for k in "${CONTEXT_SECRET_KEYS[@]}" "${SECRET_KEYS[@]}"; do
     rm -f "$OUT"; exit 1
   fi
 done
-echo "verified: $DUMPED_TABLES tables, no secret settings, no secret context settings, no log rows"
+echo "verified: $DUMPED_TABLES tables, no user's password hash, no secret settings, no secret context settings, no log rows"
 
 echo "seed regenerated: $OUT"
 sha256sum "$OUT"

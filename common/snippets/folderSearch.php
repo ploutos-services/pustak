@@ -23,7 +23,8 @@
  * Must be called uncached ([[!folderSearch]]): it reads the query string and the session.
  */
 
-$h = function ($v) { return htmlspecialchars(is_scalar($v) ? (string) $v : '', ENT_QUOTES, 'UTF-8'); };
+// Brackets leave as entities: MODx parses a snippet's output again, and a tag in outside text would run.
+$h = function ($v) { return strtr(htmlspecialchars(is_scalar($v) ? (string) $v : '', ENT_QUOTES, 'UTF-8'), ['[' => '&#91;', ']' => '&#93;']); };
 
 $askUrl = trim((string) $modx->getOption('modxsearch.ask_url', null, ''));
 if ($askUrl === '' || !preg_match('#^https?://#i', $askUrl)) {

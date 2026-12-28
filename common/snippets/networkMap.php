@@ -38,7 +38,8 @@
  *
  * PROPERTIES: &json the document.
  */
-$h    = function ($v) { return htmlspecialchars(is_scalar($v) ? (string) $v : '', ENT_QUOTES, 'UTF-8'); };
+// Brackets leave as entities: MODx parses a snippet's output again, and a tag in outside text would run.
+$h    = function ($v) { return strtr(htmlspecialchars(is_scalar($v) ? (string) $v : '', ENT_QUOTES, 'UTF-8'), ['[' => '&#91;', ']' => '&#93;']); };
 $s    = function ($v) { return is_scalar($v) ? trim((string) $v) : ''; };
 $data = json_decode((string) $modx->getOption('json', $scriptProperties, ''), true);
 if (!is_array($data) || !is_array($data['places'] ?? null) || !is_array($data['lines'] ?? null)) {

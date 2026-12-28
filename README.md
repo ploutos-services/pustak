@@ -51,7 +51,7 @@ So after a restore or a new install the environment is set by running
 
 ## Install
 
-On stock MODX 3.2.4-pl, with one file of your own to write — the estate file, copied from
+On stock MODX 3.2.5-pl, with one file of your own to write — the estate file, copied from
 `setup/estate.example.json`: **`docs/installation.md`** is the whole sequence, from the zip to the
 answers a correct install gives. The in-MODX parts also come as one MODX Extra, **pustak**, built
 by `tools/build-transport.php` and installed through Package Management.
