@@ -66,7 +66,7 @@ def identity_dir(name='modx'):
     """Where infra's estate-identity role places the identity `name` on a box: its own default, read from
     config roles/estate-identity/defaults/main.yml (`/etc/estate-identity/{{ estate_identity.split('@')[0] }}`).
     None when the rule cannot be read or the directory holds no cert.pem: then the key stays unwritten and
-    deliverStorageFile takes its bearer path, as it says in the error log."""
+    deliverStorageFile serves nothing from storage, as it says in the error log."""
     rule = os.path.join(CONFIG, 'ansible', 'ansible', 'roles', 'estate-identity', 'defaults', 'main.yml')
     try:
         m = re.search(r"^estate_identity_dir:\s*(/\S*/)\{\{\s*estate_identity\.split\('@'\)\[0\]\s*\}\}\s*$",

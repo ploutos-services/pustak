@@ -233,8 +233,7 @@ require_once rtrim(MODX_CORE_PATH, '/') . '/components/pustak/lib/Application.ph
 require_once rtrim(MODX_CORE_PATH, '/') . '/components/pustak/lib/StorageIdentity.php';
 $idDir = \Pustak\Modx\Application::config('estate_identity_dir');
 [$idPath, $ident, $idNote] = \Pustak\Modx\StorageIdentity::curlOptions(
-    $idDir,
-    (string) $modx->getOption('storage.modx_token')
+    $idDir
 );
 if ($idNote !== null) { $log($idNote); }
 if ($idPath === \Pustak\Modx\StorageIdentity::NONE) { return; }

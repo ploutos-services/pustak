@@ -46,6 +46,8 @@
  *                       manager signs out by an AJAX call after which the session is gone, so the
  *                       id_token waits in the registry for five minutes under a cookie's key.
  *
+ * ON A SITE OPEN TO EVERYONE, with no client at the door, the manager's address answers 404: there is no manager there.
+ *
  * Reference codes on its pages: ADM-00 configuration, 01 state, 02 the door's error, 03 no code,
  * 04 the door's access_denied, 05 token exchange, 06 no id_token, 18 verification,
  * 09 iss, 10 aud/azp, 11 exp, 12 nonce, 13 email, 14 not an AppAdmin,
@@ -214,6 +216,16 @@ case 'OnManagerPageInit':
 
     if ($modx->user && $modx->user->isAuthenticated('mgr')) {
         break;
+    }
+    // A SITE OPEN TO EVERYONE HAS NO MANAGER ON ITS NAME. It has no client at the door and needs none, so nobody could
+    // sign in here, and that is no fault: the address answers as one that is not there. A protected context is the one
+    // that names its protected_page, as folderSearch reads it; one of those without its client stays a fault, below.
+    if ($sso->fault !== '' && $ctx && (int) $ctx->getOption('protected_page', 0) === 0) {
+        @http_response_code(404);
+        header('Content-Type: text/plain; charset=UTF-8');
+        header('Cache-Control: no-store');
+        echo "Not found.\n";
+        exit;
     }
     if ($sso->fault !== '') {
         $page('ADM-00', 'Manager sign-in is not configured', 'The manager signs in at the estate door, and its client there is not set up on this site.', 500, $sso->fault);

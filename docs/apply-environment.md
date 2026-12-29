@@ -47,7 +47,7 @@ still UPDATEs `corp.base_url` after `setup/02` deleted the row; the staging rest
    - system: `estate_env`, `estate_env_color`, `error_log_filepath`, `kuber.base_url`,
      `kuber.reader_url`, `modxsearch.ask_url`, `munshi.backlog_url`, `sso.issuer`, `sso.auth_endpoint`,
      `sso.token_endpoint`, `sso.google_client_id`, `sso.google_client_secret`,
-     `storage.base_url`, `storage.modx_token`, `storage.environment`,
+     `storage.base_url`, `storage.environment`,
      `new_folder_permissions`, `new_file_permissions`;
    - per context: `http_host`, `site_url`, `base_url`, `server_protocol`, `session_name`,
      `sso.provider`, `sso.oidc_issuer`, `sso.oidc_auth_endpoint`, `sso.oidc_token_endpoint`,

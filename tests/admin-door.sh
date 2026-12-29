@@ -8,7 +8,7 @@
 # loopback, as tests/backchannel-logout.sh does: a throwaway RSA key, its JWKS, a token endpoint that
 # checks the PKCE verifier, the client and the redirect_uri and signs the claims this suite asks for,
 # and a discovery document. For the run, the context's own sso.oidc_issuer / auth / token endpoints
-# point at the stub, and are put back exactly as found; its client id and secret are not touched. The
+# point at the stub, and one case empties its client id; all are put back exactly as found, and its secret is not touched. The
 # suite drives the manager's real pages over HTTP and plays the browser's leg at the door itself,
 # returning to the site's /sso-callback as the door would.
 #
@@ -28,6 +28,8 @@
 #                control: with the switch off the same sign-in is served;
 #                a mgr session the plugin did not open is ended — control: with the switch off it
 #                is served;
+#                a site open to everyone, with no client at the door, has no manager: 404 — control: a
+#                protected site that lost its client says so (500, ADM-00);
 #                signing out of the manager sends the next manager page to the door's end-session
 #                endpoint with the id_token.
 #
@@ -64,7 +66,7 @@ CLIENT=$(q "SELECT value FROM modx_context_setting WHERE context_key='$CTX' AND 
 SITE=$(q "SELECT value FROM modx_context_setting WHERE context_key='$CTX' AND \`key\`='site_url';")
 [ -n "$CLIENT" ] && [ -n "$SITE" ] || { echo "REFUSING TO RUN: context $CTX has no sso.oidc_client_id or site_url." >&2; exit 2; }
 # The endpoints this run points at the stub, each kept as found ('-' for absent) and put back.
-OIDC=(sso.oidc_issuer sso.oidc_auth_endpoint sso.oidc_token_endpoint sso.oidc_jwks_uri)
+OIDC=(sso.oidc_client_id sso.oidc_issuer sso.oidc_auth_endpoint sso.oidc_token_endpoint sso.oidc_jwks_uri)
 declare -A was
 for k in "${OIDC[@]}"; do
   [ "$(q "SELECT COUNT(*) FROM modx_context_setting WHERE context_key='$CTX' AND \`key\`='$k';")" = 1 ] \
@@ -94,7 +96,8 @@ cleanup() {
   for s in "${sessions[@]}"; do q "DELETE FROM modx_session WHERE id='$s';" >/dev/null 2>&1; done
   [ -n "${A:-}" ] && q "DELETE FROM modx_session WHERE data LIKE '%pustak.admin_door|i:$A;%';" >/dev/null 2>&1
   [ -n "${listener:-}" ] && { pkill -P "$listener" 2>/dev/null; kill "$listener" 2>/dev/null; }
-  modx_php "$REPO/clear-cache.php" "$MODX_ROOT" >/dev/null 2>&1 || true
+  # clear_cache waits until PHP reads the new cache: without the wait the next suite met this run's stub door.
+  (clear_cache) >/dev/null 2>&1 || true
   rm -rf "$tmp"
 }
 trap cleanup EXIT
@@ -330,6 +333,24 @@ q "UPDATE modx_user_attributes SET failedlogincount=0 WHERE internalKey=$A;"
 login_msg --data-urlencode "login_context=$CTX" >/dev/null; login_msg --data-urlencode "login_context=$CTX" --data-urlencode "ctx=$CTX" >/dev/null
 check "$([ "$(q "SELECT failedlogincount FROM modx_user_attributes WHERE internalKey=$A;")" = 0 ] && echo 1 || echo 0)" \
       "a wrong password there is not counted, so nobody can lock the owner out" "$(q "SELECT failedlogincount FROM modx_user_attributes WHERE internalKey=$A;")"
+
+# --- a site with no client at the door: open is 404, protected is a fault --------------------------------
+OPEN=$(q "SELECT c.\`key\` FROM modx_context c WHERE c.\`key\` NOT IN ('mgr','web')
+          AND NOT EXISTS (SELECT 1 FROM modx_context_setting s WHERE s.context_key=c.\`key\` AND s.\`key\`='protected_page' AND s.value NOT IN ('','0'))
+          AND NOT EXISTS (SELECT 1 FROM modx_context_setting s WHERE s.context_key=c.\`key\` AND s.\`key\`='sso.oidc_client_secret' AND s.value<>'')
+          ORDER BY c.\`key\` LIMIT 1;")
+[ -n "$OPEN" ] || { echo "REFUSING TO RUN: no open site without a client at the door on this bench." >&2; exit 2; }
+OHOST=$(ctx_host "$OPEN") || exit 2
+read -r oscheme oport < <(host_origin "$OHOST")
+ODOOR=$(host_door "$OHOST") || exit 2
+code=$(curl -sS --resolve "${ODOOR%%:*}:$oport:$IP" -m 15 -o "$tmp/open.body" -w '%{http_code}' "$oscheme://$ODOOR/manager/")
+check "$([ "$code" = 404 ] && [ "$(hasnt "$(cat "$tmp/open.body")" 'ADM-')" = 1 ] && echo 1 || echo 0)" \
+      "a site open to everyone ($OPEN) has no manager: 404" "got $code $(head -c 200 "$tmp/open.body")"
+ctxset sso.oidc_client_id ''; clear_cache
+code=$("${C[@]}" -o "$tmp/faulty.body" -w '%{http_code}' "$MGR")
+ctxset sso.oidc_client_id "$CLIENT"; clear_cache
+check "$([ "$code" = 500 ] && [ "$(has "$(cat "$tmp/faulty.body")" 'ADM-00')" = 1 ] && echo 1 || echo 0)" \
+      "  control: a protected site that lost its client still says so: 500, ADM-00" "got $code $(head -c 200 "$tmp/faulty.body")"
 
 # --- sign-out ends the door session -----------------------------------------------------------------
 tok=$(row "$AS" | sed -n 's/.*modx\.mgr\.user\.token|s:[0-9]*:"\([^"]*\)".*/\1/p')

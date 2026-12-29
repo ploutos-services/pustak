@@ -15,14 +15,14 @@
  *
  * MY OWN OBJECTION, AND WHY IT DOES NOT HOLD. I had rejected a resource on the grounds that a new
  * page is anonymously reachable until `setup/04` runs. That is true and it is irrelevant
- * here: **MODx's access model is not the control on this page — the badge is.** `setup/04` decides
+ * here: **MODx's access model is not the control on this page — the client certificate is.** `setup/04` decides
  * who may fetch the URL; this snippet decides who gets an answer, and it refuses everyone without
- * `monitoring`'s badge whether the resource is protected or not. That exposure is about pages whose ONLY
+ * `monitoring`'s certificate whether the resource is protected or not. That exposure is about pages whose ONLY
  * protection is RBAC.
  *
  * WHAT THIS SNIPPET IS RESPONSIBLE FOR
- *   - the door: X-Application-Badge, checked against the `accept` map infra renders into
- *     core/config/application.php. FAILS CLOSED — no map, no answer, for anybody.
+ *   - the door: the caller's client certificate, verified by the web server and named here by
+ *     Application::acceptedClient against this file's own lists. FAILS CLOSED — no name, no answer.
  *   - the answer: Actuator::verdicts() over the handed required-set (core/config/required-set.json,
  *     rendered by infra), values never reported.
  *   - it terminates the request itself. A snippet's return value would be interpolated into a
@@ -377,10 +377,10 @@ $caller = Application::acceptedClient(
 // whole argument of this ticket: a badge is a shared secret every acceptor holds, so any acceptor
 // can impersonate the presenter. There is one mechanism here now.
 if ($caller === null) {
-    // ONE message for every refusal. "no badge" and "wrong badge" are different faults to us and
-    // must be the same answer to a caller: telling an unauthenticated stranger which of the two
-    // they hit is telling them whether the badge they guessed exists.
-    $send(401, 'error', ['error' => 'Application badge required']);
+    // ONE message for every refusal. "no certificate" and "a certificate this report does not admit" are
+    // different faults to us and must be the same answer to a caller: telling a stranger which of the two
+    // they hit is telling them which names are admitted.
+    $send(401, 'error', ['error' => 'Client certificate required']);
 }
 
 // ── ?report=elements — WHAT CODE IS ACTUALLY DEPLOYED, hashed the way the verb stores it ────────

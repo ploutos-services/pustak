@@ -17,12 +17,13 @@ uploading anything (no partial migration).
 
 Env:
   MODX_DB_*            — the DB to READ the resource list from (this box)
-  MODX_STORAGE_TOKEN   — "Storage Service — modx" bearer  (else read from the storage.modx_token setting)
+                         It must be the environment of the certificate below: the door refuses any other write.
   MODX_STORAGE_ENV     — production | staging | development   (default: the storage.environment setting)
   MODX_STORAGE_BASEURL — the door's address (else the storage.base_url setting; neither => refused)
   MODX_ASSETS_ROOT     — default /srv/local/modx-assets
+Who it is at the door: the ground's client certificate at /etc/estate-identity/modx, as store-file.py.
 """
-import os, sys, json, hashlib, pymysql, urllib.request, urllib.error
+import os, ssl, sys, json, hashlib, pymysql, urllib.request, urllib.error
 from estate import estate_path   # install/ lives in the estate repo now
 from domains import db_config
 
@@ -43,9 +44,14 @@ if not BASE:
     raise SystemExit("REFUSED: no storage door — neither MODX_STORAGE_BASEURL nor the storage.base_url "
                      "setting is set. Nothing was uploaded.")
 ENV   = os.environ.get('MODX_STORAGE_ENV') or setting('storage.environment', 'production')
-TOKEN = os.environ.get('MODX_STORAGE_TOKEN') or setting('storage.modx_token')
-if not TOKEN:
-    sys.exit('FATAL: no storage token (MODX_STORAGE_TOKEN or storage.modx_token setting).')
+if not BASE.startswith('https://'):
+    sys.exit(f'REFUSED: {BASE} is not https, and a client certificate needs TLS. Nothing was uploaded.')
+IDDIR = '/etc/estate-identity/modx'
+IDENTITY = ssl.create_default_context()
+try:
+    IDENTITY.load_cert_chain(f'{IDDIR}/cert.pem', f'{IDDIR}/key.pem')
+except OSError as e:
+    sys.exit(f'REFUSED: this user cannot speak as modx at the storage door ({IDDIR}: {e}). Nothing was uploaded.')
 
 # --map MODE (Migration 2): upload bytes for resources that DO NOT EXIST YET.
 # The default mode reads the resource list from the database, which cannot work for the
@@ -91,8 +97,6 @@ if no_ct:
     print(f'WARNING: {len(no_ct)} resources have no content_type (would serve as octet-stream): {no_ct[:15]}')
 
 def upload(local, rid):
-    import subprocess
-    # multipart via curl (keeps the bearer off argv through a temp header file is overkill here; use urllib)
     boundary = 'modx-storage-boundary'
     with open(local, 'rb') as fh: data = fh.read()
     parts = []
@@ -105,9 +109,8 @@ def upload(local, rid):
     parts.append(f'--{boundary}--\r\n'.encode())
     body = b''.join(parts)
     req = urllib.request.Request(f'{BASE}/v1/files', data=body, method='POST',
-                                 headers={'Authorization': 'Bearer ' + TOKEN,
-                                          'Content-Type': f'multipart/form-data; boundary={boundary}'})
-    with urllib.request.urlopen(req, timeout=120) as resp:
+                                 headers={'Content-Type': f'multipart/form-data; boundary={boundary}'})
+    with urllib.request.urlopen(req, timeout=120, context=IDENTITY) as resp:
         return json.load(resp)
 
 print(f'Uploading {len(items)} files to storage (system_id=modx, environment={ENV}) ...')

@@ -76,9 +76,8 @@ read off the certificate's own CN, never typed), prints the sha1 that goes in th
 - `common/plugins/storeProtectedFile` — the upload absorb (manager flow above); its header owns the
   behaviour, including why `getOne('ContentType')` must not be used before a `set('content_type')`.
 - `setup/13-storage-gate.py` — idempotent: installs the download plugin, binds it, creates the
-  `storage.*` settings. A re-run leaves the token alone when `MODX_STORAGE_TOKEN` is unset, but
-  resets `storage.base_url` and `storage.environment` to its defaults unless `MODX_STORAGE_BASEURL`
-  / `MODX_STORAGE_ENV` name them.
+  `storage.*` settings. A re-run leaves `storage.base_url` alone when `MODX_STORAGE_BASEURL` is unset,
+  and resets `storage.environment` to `production` unless `MODX_STORAGE_ENV` names it.
 - `setup/20-protected-files.py` — idempotent: the Protected media source (+ its directory), the
   upload plugin, and `storage.protected_source`.
 - `store-file.py` (repo root) — one file in, sha1 out.
@@ -92,7 +91,9 @@ read off the certificate's own CN, never typed), prints the sha1 that goes in th
 | `storage.base_url`         | Storage service base (default: the storage service's `https://` name on the internal zone — the door authenticates by client certificate, which cannot be presented without TLS; both plugins refuse an http value) |
 | `storage.environment`      | storage scope this ground writes to (`setup/13`'s default is `production`; the bench reads `production` too) |
 | `storage.protected_source` | id of the Protected media source (written by `setup/20`) |
-| `storage.modx_token`       | RETIRED at the door 2026-08-14 — identity is the ground's client certificate from `estate_identity_dir` in `core/config/application.php` |
+
+There is no token: identity is the ground's client certificate, from `estate_identity_dir` in
+`core/config/application.php`.
 
 ## Go-live
 

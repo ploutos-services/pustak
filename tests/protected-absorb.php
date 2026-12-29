@@ -66,8 +66,7 @@ if ($mode === 'door' || $mode === 'release') {              // door <sha1> | rel
     require_once rtrim(MODX_CORE_PATH, '/') . '/components/pustak/lib/Application.php';
     require_once rtrim(MODX_CORE_PATH, '/') . '/components/pustak/lib/StorageIdentity.php';
     [$p, $ident] = \Pustak\Modx\StorageIdentity::curlOptions(
-        \Pustak\Modx\Application::config('estate_identity_dir'),
-        (string) $modx->getOption('storage.modx_token'));
+        \Pustak\Modx\Application::config('estate_identity_dir'));
     if ($p === \Pustak\Modx\StorageIdentity::NONE) { fwrite(STDERR, "no identity on this ground\n"); exit(2); }
     $base = rtrim((string) $modx->getOption('storage.base_url'), '/');
     // Environment off the certificate CN, same one-owner rule as the plugin — the setting is a

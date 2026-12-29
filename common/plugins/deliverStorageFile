@@ -55,8 +55,8 @@
  *
  * Config (system settings, namespace `storage`):
  *   storage.base_url    (default: the storage service's internal-zone address) | storage.environment
- *   storage.modx_token  — the RETIRING bearer path; the door authenticates by client
- *                         certificate, whose directory comes from core/config/application.php
+ *   No secret: the door authenticates by client certificate, whose directory comes from
+ *   core/config/application.php
  */
 
 $resource = $modx->resource ?? null;
@@ -187,8 +187,7 @@ $scope = "?system_id=modx";
 require_once rtrim(MODX_CORE_PATH, '/') . '/components/pustak/lib/Application.php';
 require_once rtrim(MODX_CORE_PATH, '/') . '/components/pustak/lib/StorageIdentity.php';
 [$idPath, $ident, $idNote] = \Pustak\Modx\StorageIdentity::curlOptions(
-    \Pustak\Modx\Application::config('estate_identity_dir'),
-    (string) $modx->getOption('storage.modx_token')
+    \Pustak\Modx\Application::config('estate_identity_dir')
 );
 if ($idNote !== null) { $log($idNote); }
 if ($idPath === \Pustak\Modx\StorageIdentity::NONE) { return; }

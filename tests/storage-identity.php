@@ -88,9 +88,8 @@ $path === StorageIdentity::NONE
     ? ok('the refusal says no request was made — not merely that something failed')
     : bad('the refusal is vague', (string) $note);
 
-// A token is still ACCEPTED as an argument and ignored, deliberately: the plugin and the ground
-// still pass storage.modx_token while both are cleaned up, and changing the signature here would
-// be a second deploy-ordering gate — the exact thing the bearer path existed to avoid.
+// A token is still ACCEPTED as an argument and ignored: this class and the plugins reach a ground by
+// different deploys, so a plugin from before the token went may still pass one.
 [$path2] = StorageIdentity::curlOptions(null, 'still-passed-by-the-plugin');
 $path2 === StorageIdentity::NONE
     ? ok('a still-rendered token changes nothing — accepted and ignored')

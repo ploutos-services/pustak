@@ -246,7 +246,7 @@ check($admits($CONTRACT['elements'], ['environment' => 'development', 'caller' =
 check($admits($CONTRACT['settings'], ['environment' => null, 'caller' => 'skunkworks', 'note' => 'n', 'settings' => [
       'storage.base_url' => 'u', 'storage.environment' => null, 'sso.provider' => 'google',
       'log_target' => null, 'log_level' => '1']]) === null, 'the settings report');
-check($admits($CONTRACT['error'], ['error' => 'Application badge required']) === null, 'the refusal');
+check($admits($CONTRACT['error'], ['error' => 'Client certificate required']) === null, 'the refusal');
 
 // ── and an answer outside its shape does not leave ────────────────────────────────────────────
 echo "answers outside the contract:\n";
@@ -291,7 +291,7 @@ check(is_array($body) && $body['requirements'] !== [] && $body['commit'] === 'ab
       && $body['modx_version'] === ['settings_version' => '3.2.4-pl', 'file_version' => '3.2.4-pl', 'agree' => true],
       'the info report carries the rows, the commit and the version it was given', substr($raw, 0, 300));
 [$status, $body, $raw] = $drive('info', '-');
-check($status === 401 && $body === ['error' => 'Application badge required'],
+check($status === 401 && $body === ['error' => 'Client certificate required'],
       'no identity is refused 401, in the refusal\'s shape', "status $status; " . substr($raw, 0, 200));
 [$status, $body, $raw] = $drive('info', 'skunkworks@development');
 check($status === 401, 'a caller admitted at another report is refused here', "status $status");

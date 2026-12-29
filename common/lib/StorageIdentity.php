@@ -46,11 +46,9 @@ final class StorageIdentity
      *
      * @param string|null $identityDir  Application::config('estate_identity_dir') — the rendered
      *                                  per-ground value, or null when infra has not rendered it.
-     * @param string|null $unused       the retired `storage.modx_token`. Accepted and IGNORED so a
-     *                                  ground that still renders the setting, and the plugin that
-     *                                  still passes it, keep working while both are cleaned up —
-     *                                  a signature change here would be a second deploy-ordering
-     *                                  gate, which is exactly what the bearer path existed to avoid.
+     * @param string|null $unused       the retired storage token. Accepted and IGNORED: this class
+     *                                  and the plugins reach a ground by different deploys, and a
+     *                                  plugin from before the token went may still pass it.
      * @return array{0: string, 1: array<int,mixed>, 2: string|null}
      *         [ which path, curl options, a line for the log or null ]
      */

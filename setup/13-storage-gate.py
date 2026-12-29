@@ -17,9 +17,7 @@ THE MODEL (see the plugin's own header for the full rationale + compatibility wa
   (revolution#14759) and rides the flakiest seam; the plugin is a documented, maintained mechanism.
   Why not edit core: an upgrade overwrites core files wholesale, so the patch dies every upgrade.
 
-SECRET NEVER HARD-CODED. The storage bearer comes from the environment; unset => existing value is
-left untouched (a re-run never blanks a configured token):
-  MODX_STORAGE_TOKEN   — "Storage Service — modx" bearer (Vaultwarden)   [set by infra on prod]
+NO SECRET: the door knows this application by its client certificate. The settings come from the environment:
   MODX_STORAGE_BASEURL — the door's https address (it authenticates by CLIENT CERTIFICATE, which
 #                         cannot be presented without TLS); unset => the existing value is left as it is
   MODX_STORAGE_ENV     — storage scope environment (production | staging | development); default production
@@ -56,7 +54,6 @@ def set_setting(key, value, xtype='textfield'):
 
 # --- settings ---------------------------------------------------------------------------------
 set_setting('storage.base_url',   os.environ.get('MODX_STORAGE_BASEURL'))   # only if provided: the ground's environment owns it
-set_setting('storage.modx_token', os.environ.get('MODX_STORAGE_TOKEN'), 'password')   # only if provided
 set_setting('storage.environment', os.environ.get('MODX_STORAGE_ENV', 'production'))
 print('storage.* settings ensured.')
 
