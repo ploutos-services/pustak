@@ -37,7 +37,7 @@
 
 
   "_bench_settings": "system settings for a development bench alone. {box} becomes the box's label in its names.",
-  "bench_settings": { "property.base_url": "https://property.{box}.example.com" },
+  "bench_settings": { "property.base_url": "https://property.{box}.example.com", "essays.base_url": "https://essays.{box}.example.com" },
 
   "_domains": "the contexts MODx serves. 'contexts' may list MORE than 'contexts' above: a context added later by setup/11-add-context is listed here too. Which host name each answers to is not the estate's: the installation's core/config/application.php carries it, written by setup/apply-environment.php.",
   "domains": {
