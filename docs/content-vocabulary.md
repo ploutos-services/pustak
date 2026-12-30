@@ -22,6 +22,7 @@ extra's name; `kind` is `chunk`, `snippet`, `field`, `setting`, `link` or `place
 | folderContent | chunk | ours | none | a folder page: the side bar, the title and a table of the pages inside this one |
 | Bootstrap.5.Head | chunk | ours | none | the page's `<head>`: styles, title, the bird icon |
 | tableRenderer | snippet | ours | `&from` (id of a `<script type="application/ld+json">` block in this page), `&url` (fetch the data each view — write `[[!tableRenderer`), `&columns`, `&auth`; the full list is `docs/tableRenderer.md` | a table drawn from data, so each column knows what it holds |
+| askPage | snippet | ours | none; write `[[!askPage]]` | a box that answers a signed-in reader's questions from this page and the pages it links to |
 | feedView | snippet | ours | none (the feed is picked by the page address) | any of the estate's feeds, laid out by the feed's own description |
 | standing | snippet | ours | `&state` (`agreed`, `proposed` or `rejected`), `&date` (YYYY-MM-DD), `&who` (whose word) | a mark naming a statement's standing in words: agreed, proposed or rejected, its date and whose word |
 | term | snippet | ours | `&term`, `&meaning`, `&example` (optional), `&id` (default `term-` and the term) | a defined term with its meaning and an example; a later page links to it at `#term-…`. On its own line |
