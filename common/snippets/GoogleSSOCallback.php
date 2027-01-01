@@ -356,7 +356,9 @@ if (!$user) {
         $member = $modx->newObject('modUserGroupMember');
         $member->set('user_group', $group->get('id'));
         $member->set('member', $user->get('id'));
-        $member->save();
+        if (!$member->save()) {
+            $modx->log(modX::LOG_LEVEL_ERROR, "[GoogleSSOCallback] $email was created but could not join $groupName, and sees only what a stranger to it sees");
+        }
     } else {
         $modx->log(modX::LOG_LEVEL_WARN, "[GoogleSSOCallback] provision group '$groupName' not found for $email");
     }
