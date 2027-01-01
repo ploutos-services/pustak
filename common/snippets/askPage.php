@@ -12,6 +12,10 @@
  * THE WORDS ARE THE READER'S OWN. The question travels in the request's body, never in an address, because servers write addresses
  * down. The talk is held by the open page alone and is written nowhere.
  *
+ * LET IN, AND NOT SIGNED IN HERE. MODx shows a page to whoever is signed in to the manager on the same address, also when their sign-in
+ * to this site has ended. The box cannot ask for them, so a button to the door stands in its place; the door knows them and sends them
+ * straight back.
+ *
  * No box where there is no search, and none on a site open to everyone, whose readers never sign in.
  * Must be called uncached ([[!askPage]]): it reads the session.
  */
@@ -29,6 +33,12 @@ if (!preg_match('#^https://#i', $askUrl) && !in_array($askHost, ['127.0.0.1', ':
 $ctxKey = $modx->context ? (string) $modx->context->get('key') : '';
 $site   = rtrim((string) $modx->getOption('site_url'), '/') . '/';
 
+$isIn    = $modx->user && $ctxKey !== '' && $modx->user->isAuthenticated($ctxKey);
+$loginId = (int) $modx->getOption('login_page', null, 0);
+$path    = (string) ($_SERVER['REQUEST_URI'] ?? '/');
+if ($path === '' || $path[0] !== '/' || strpos($path, '//') === 0) { $path = '/'; }   // this site only, as unauthorizedNotice does
+$signIn  = $loginId > 0 ? (string) $modx->makeUrl($loginId, '', ['returnUrl' => $path], 'full') : '';
+
 // ---- a question: answered as JSON, and the page is not drawn ------------------------------------
 // The header cannot be sent by another site's form, so no other site can ask in the reader's name.
 if (($_SERVER['REQUEST_METHOD'] ?? '') === 'POST' && ($_SERVER['HTTP_X_ASK'] ?? '') === '1') {
@@ -40,8 +50,8 @@ if (($_SERVER['REQUEST_METHOD'] ?? '') === 'POST' && ($_SERVER['HTTP_X_ASK'] ?? 
         echo json_encode($data, JSON_UNESCAPED_UNICODE | JSON_INVALID_UTF8_SUBSTITUTE);
         exit;
     };
-    if (!$modx->user || $ctxKey === '' || !$modx->user->isAuthenticated($ctxKey)) {
-        $reply(401, ['error' => 'Sign in to ask about this page.']);
+    if (!$isIn) {
+        $reply(401, ['error' => 'Your sign-in to this site has ended.', 'sign_in' => $signIn]);
     }
     $in = json_decode((string) file_get_contents('php://input', false, null, 0, 60000), true);
     $question = is_array($in) && is_string($in['question'] ?? null) ? trim($in['question']) : '';
@@ -93,6 +103,14 @@ if (($_SERVER['REQUEST_METHOD'] ?? '') === 'POST' && ($_SERVER['HTTP_X_ASK'] ?? 
 }
 
 // ---- the box ------------------------------------------------------------------------------------
+if (!$isIn) {
+    if ($signIn === '') {
+        $modx->log(modX::LOG_LEVEL_ERROR, "askPage: context $ctxKey names no login_page, so a reader who is not signed in cannot be sent to the door");
+        return '';
+    }
+    $href = strtr(htmlspecialchars($signIn, ENT_QUOTES, 'UTF-8'), ['[' => '&#91;', ']' => '&#93;']);   // MODx parses a snippet's output again
+    return '<p class="ask-page mb-3">Your sign-in to this site has ended. <a class="btn btn-success" role="button" href="' . $href . '">Sign in</a> to ask about this page.</p>';
+}
 return <<<'HTML'
 <style>.ask-page .estate-filter-fields,.ask-page .estate-label{min-width:0;max-width:100%}.ask-page .estate-field{width:32rem;max-width:100%;min-width:0;box-sizing:border-box}</style>
 <div class="ask-page mb-3">
@@ -119,10 +137,14 @@ return <<<'HTML'
     fetch(location.pathname, { method: 'POST', credentials: 'same-origin', redirect: 'manual', headers: { 'Content-Type': 'application/json', 'X-Ask': '1' },
                                body: JSON.stringify({ question: question, turns: turns.slice(-3) }) })
       .then(function (r) {                 // the page sends a reader whose sign-in has ended to the door
-        return r.type === 'opaqueredirect' ? { error: 'Your sign-in has ended. Load the page again, then ask.' } : r.json();
+        return r.type === 'opaqueredirect' ? { error: 'Your sign-in to this site has ended.', sign_in: location.pathname } : r.json();
       })
       .then(function (d) {
-        if (d.error) { line('mb-3', d.error); return; }
+        if (d.error) {
+          var said = line('mb-3', d.error + ' ');
+          if (d.sign_in) { var to = document.createElement('a'); to.className = 'btn btn-success'; to.setAttribute('role', 'button'); to.href = d.sign_in; to.textContent = 'Sign in'; said.appendChild(to); }
+          return;
+        }
         line('mb-1', d.answer);
         var from = line('mb-3', d.pages.length ? 'Also read: ' : '');
         d.pages.forEach(function (p, i) {

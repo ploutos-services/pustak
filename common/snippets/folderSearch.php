@@ -68,7 +68,13 @@ if ($words === '') {
     return $form;
 }
 if (!$modx->user || $ctxKey === '' || !$modx->user->isAuthenticated($ctxKey)) {
-    return $say('Sign in to ask about these pages.');
+    // let in by the manager's sign-in on the same address, and not signed in to this site (see askPage): the door brings them back to the same question
+    $loginId = (int) $modx->getOption('login_page', null, 0);
+    $path    = (string) ($_SERVER['REQUEST_URI'] ?? '/');
+    if ($path === '' || $path[0] !== '/' || strpos($path, '//') === 0) { $path = '/'; }
+    $signIn  = $loginId > 0 ? (string) $modx->makeUrl($loginId, '', ['returnUrl' => $path], 'full') : '';
+    return $signIn === '' ? $say('Sign in to ask about these pages.')
+        : $form . '<p>Your sign-in to this site has ended. <a class="btn btn-success" role="button" href="' . $h($signIn) . '">Sign in</a> to ask about these pages.</p>';
 }
 
 // ---- the reader's own token: verified here, then forwarded --------------------------------------
